@@ -48,7 +48,7 @@
 # 1. Evaluate both models on the pilot pool
 .venv/Scripts/python.exe run_evaluation.py \
     --models gemma3:4b,llama3.1:8b \
-    --output results_pilot --dataset-version pilot
+    --output results_pilot --dataset-version pilot --timeout 300
 
 # 2. Seal content-aware, schema v4, into its own experiment dir
 .venv/Scripts/python.exe scripts/seal_experiment.py \
