@@ -18,6 +18,7 @@ import hashlib
 import json
 import subprocess
 import sys
+import tempfile
 from collections import defaultdict
 from datetime import datetime
 from pathlib import Path
@@ -81,12 +82,24 @@ def _git_info() -> dict:
 def _ollama_versions() -> list[dict]:
     """Retrieve local Ollama model versions (name, digest, size)."""
     models = []
+    tmp_path = None
     try:
-        result = subprocess.run(
-            ["ollama", "list"],
-            capture_output=True, text=True,
-        )
-        for line in result.stdout.strip().split("\n")[1:]:  # skip header
+        # Redirect to a temp file instead of PIPE: newer Ollama versions may
+        # spawn a detached server child that inherits pipe handles, which
+        # deadlocks subprocess.run's communicate() waiting for EOF.
+        with tempfile.NamedTemporaryFile(
+            mode="w+", suffix=".txt", delete=False
+        ) as tmp:
+            tmp_path = tmp.name
+        with open(tmp_path, "w") as out:
+            subprocess.run(
+                ["ollama", "list"],
+                stdout=out, stderr=subprocess.STDOUT,
+                timeout=30, check=False,
+            )
+        with open(tmp_path, "r") as f:
+            stdout = f.read()
+        for line in stdout.strip().split("\n")[1:]:  # skip header
             parts = line.split()
             if len(parts) >= 4:
                 models.append({
@@ -97,6 +110,12 @@ def _ollama_versions() -> list[dict]:
                 })
     except Exception:
         pass
+    finally:
+        if tmp_path:
+            try:
+                Path(tmp_path).unlink(missing_ok=True)
+            except Exception:
+                pass
     return models
 
 
