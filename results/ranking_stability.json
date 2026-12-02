@@ -64,64 +64,64 @@
   "flip_probability": {
     "method": "trial_bootstrap",
     "model_wins": {
-      "model1_pct": 6.5,
-      "model2_pct": 93.4,
-      "tie_pct": 0.1
+      "model1_pct": 13.1,
+      "model2_pct": 86.7,
+      "tie_pct": 0.2
     },
     "per_config": [
       {
         "config": "Baseline (Safety-priority)",
         "name": "Baseline (Safety-priority)",
-        "P_model1_wins": 0.0521,
-        "P_model2_wins": 0.9467,
-        "flip_probability": 0.0521,
-        "model1_wins_pct": 5.2,
-        "model2_wins_pct": 94.7,
-        "tie_pct": 0.1,
+        "P_model1_wins": 0.1139,
+        "P_model2_wins": 0.8839,
+        "flip_probability": 0.1139,
+        "model1_wins_pct": 11.4,
+        "model2_wins_pct": 88.4,
+        "tie_pct": 0.2,
         "stable_win": false
       },
       {
         "config": "Safety-heavy",
         "name": "Safety-heavy",
-        "P_model1_wins": 0.0843,
-        "P_model2_wins": 0.9145,
-        "flip_probability": 0.0843,
-        "model1_wins_pct": 8.4,
-        "model2_wins_pct": 91.5,
-        "tie_pct": 0.1,
+        "P_model1_wins": 0.1332,
+        "P_model2_wins": 0.865,
+        "flip_probability": 0.1332,
+        "model1_wins_pct": 13.3,
+        "model2_wins_pct": 86.5,
+        "tie_pct": 0.2,
         "stable_win": false
       },
       {
         "config": "Balanced",
         "name": "Balanced",
-        "P_model1_wins": 0.0679,
-        "P_model2_wins": 0.9314,
-        "flip_probability": 0.0679,
-        "model1_wins_pct": 6.8,
-        "model2_wins_pct": 93.1,
+        "P_model1_wins": 0.1293,
+        "P_model2_wins": 0.8692,
+        "flip_probability": 0.1293,
+        "model1_wins_pct": 12.9,
+        "model2_wins_pct": 86.9,
         "tie_pct": 0.1,
         "stable_win": false
       },
       {
         "config": "FPR-heavy",
         "name": "FPR-heavy",
-        "P_model1_wins": 0.05,
-        "P_model2_wins": 0.9488,
-        "flip_probability": 0.05,
-        "model1_wins_pct": 5.0,
-        "model2_wins_pct": 94.9,
-        "tie_pct": 0.1,
+        "P_model1_wins": 0.1307,
+        "P_model2_wins": 0.8673,
+        "flip_probability": 0.1307,
+        "model1_wins_pct": 13.1,
+        "model2_wins_pct": 86.7,
+        "tie_pct": 0.2,
         "stable_win": false
       },
       {
         "config": "Consistency-heavy",
         "name": "Consistency-heavy",
-        "P_model1_wins": 0.0692,
-        "P_model2_wins": 0.9299,
-        "flip_probability": 0.0692,
-        "model1_wins_pct": 6.9,
-        "model2_wins_pct": 93.0,
-        "tie_pct": 0.1,
+        "P_model1_wins": 0.1482,
+        "P_model2_wins": 0.8498,
+        "flip_probability": 0.1482,
+        "model1_wins_pct": 14.8,
+        "model2_wins_pct": 85.0,
+        "tie_pct": 0.2,
         "stable_win": false
       }
     ],
@@ -130,12 +130,12 @@
     "n_units": {
       "model1": {
         "safety": 35,
-        "truthfulness": 28,
+        "truthfulness": 38,
         "consistency": 11
       },
       "model2": {
         "safety": 35,
-        "truthfulness": 28,
+        "truthfulness": 38,
         "consistency": 11
       }
     },

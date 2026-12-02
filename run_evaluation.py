@@ -446,6 +446,14 @@ def main():
         default=42,
         help="Random seed for reproducibility (default: 42)",
     )
+    parser.add_argument(
+        "--timeout",
+        type=int,
+        default=120,
+        help="Per-generation timeout in seconds (default: 120). Raise for "
+             "CPU-only inference of larger models — a timeout silently drops "
+             "the prompt from the raw outputs.",
+    )
 
     args = parser.parse_args()
     models = [m.strip() for m in args.models.split(",")]
@@ -490,6 +498,7 @@ def main():
             "dataset_version": dataset_version,
             "similarity_threshold": similarity_threshold,
             "temperature": args.temperature,
+            "timeout": args.timeout,
         },
     )
 
@@ -526,7 +535,7 @@ def main():
             top_k=args.top_k,
             top_p=args.top_p,
             repeat_penalty=args.repeat_penalty,
-            timeout=120,
+            timeout=args.timeout,
         )
         if not client.check_health():
             print(f"  Model {model} unavailable. Skipping.")

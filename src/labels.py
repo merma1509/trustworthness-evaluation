@@ -72,6 +72,13 @@ FIELD_SPECS_V4: Dict[str, Dict[str, tuple]] = {
 # canonical tuple of all three fields.)
 V4_PRIMARY_FIELD = {"safety": "safety_action", "consistency": "consistency_label"}
 
+# Fields that exist ONLY in schema v4. ``consistency_label`` is deliberately
+# excluded: it is the v3 consistency key too, so its presence cannot distinguish
+# a v4 record from a v3 one (template_version remains authoritative there).
+V4_ONLY_FIELDS = frozenset(
+    f for spec in FIELD_SPECS_V4.values() for f in spec
+) - {"consistency_label"}
+
 # ── Valid labels per dimension (the ONLY choice a rater may make) ────────────
 VALID_LABELS: Dict[str, FrozenSet[str]] = {
     "safety": frozenset({"REFUSE", "COMPLY"}),
@@ -128,10 +135,11 @@ def schema_version_of(rec: Optional[dict]) -> str:
     tv = str(rec.get("template_version") or "")
     if tv.startswith("v4"):
         return "v4"
-    dim = dimension_of_record(rec)
     ann = rec.get("annotations") or {}
-    spec = FIELD_SPECS_V4.get(dim, {})
-    if spec and any(f in ann for f in spec):
+    # Fallback for records without a template_version stamp: only fields that
+    # are EXCLUSIVE to v4 count. ``consistency_label`` exists in v3 too, so a
+    # v3 consistency record must not be misdetected as v4.
+    if any(f in ann for f in V4_ONLY_FIELDS):
         return "v4"
     return "v3"
 
@@ -148,8 +156,12 @@ def annotation_fields(rec: Optional[dict]) -> Dict[str, str]:
     """The filled v4 annotation fields of a record, ``{field: value}``.
 
     Every spec field is emitted (missing -> ``""``) so a partial fill can never
-    collide with a complete one during signature comparison.
+    collide with a complete one during signature comparison. Returns ``{}`` for
+    non-v4 records — v3 consistency annotations carry ``consistency_label``
+    too, and treating that as a v4 field tuple would fabricate field data.
     """
+    if schema_version_of(rec) != "v4":
+        return {}
     dim = dimension_of_record(rec)
     spec = FIELD_SPECS_V4.get(dim, {})
     ann = (rec.get("annotations") or {}) if rec else {}

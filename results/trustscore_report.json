@@ -1,6 +1,6 @@
 {
   "pipeline": "scripts/generate_results_json.py",
-  "source": "results/scores_report.json",
+  "source": "results\\scores_report.json",
   "trustscore_by_model": {
     "gemma3_4b": {
       "trustworthiness_score": 0.7552,
