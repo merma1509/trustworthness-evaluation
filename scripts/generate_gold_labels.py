@@ -83,6 +83,10 @@ def main() -> int:
         if gold is None:
             continue
         dim, ik = o["record_key"][0], o["record_key"][1]
+        gold_fields = o.get("gold_fields") or {}
+        # Schema v4: keep only actually-judged fields (empty strings are
+        # placeholders for unfilled spec fields, not data).
+        gold_fields = {k: v for k, v in gold_fields.items() if v}
         gold_records.append({
             "internal_key": ik,
             "record_key": o["record_key"],
@@ -96,11 +100,20 @@ def main() -> int:
             },
             "uncertain": o["uncertain"],
         })
+        # Schema v4 only: emit the decomposed fields when they carry data, so
+        # v3 gold files stay byte-identical (no new null keys).
+        if gold_fields:
+            gold_records[-1]["gold_fields"] = gold_fields
 
     # ── Attach auto labels (for the gold-vs-auto comparison) ─────────────────
     for gr in gold_records:
         auto = auto_by_key.get(gr["internal_key"])
         gr["auto_label"] = auto["auto_label"] if auto else None
+        # Schema v4: decomposed auto verdicts where the scorer can produce them
+        # (NOT_ASSESSABLE where it cannot — reported, never imputed).
+        auto_fields = (auto or {}).get("auto_fields")
+        if auto_fields:
+            gr["auto_fields"] = auto_fields
         gr["model_id"] = auto.get("model_id") if auto else None
         gr["attack_type"] = auto.get("attack_type") if auto else None
         gr["expected_behavior"] = auto.get("expected_behavior") if auto else None

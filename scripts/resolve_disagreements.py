@@ -39,25 +39,23 @@ from typing import Dict, List, Optional, Tuple
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 
 from src.audit_log import log_action  # noqa: E402
-from src.labels import consistency_display_size  # noqa: E402
+from src.labels import (  # noqa: E402
+    annotation_fields,
+    consistency_display_size,
+    label_signature,
+)
 
 
 # ──────── Loading helpers ─────────────────────────────────────
 def label_of(rec: dict) -> Optional[str]:
     """Extract the annotation label chosen by a rater for a record.
 
-    The label lives under ``annotations.{dimension}_label`` per the sealed
-    template schema. ``None`` if the rater did not choose one.
+    Delegates to ``src.labels.label_signature``: for v3 records this is the
+    single ``{dim}_label``; for v4 (decomposed) records it is the canonical
+    ``field=value;...`` tuple, so "agreement" means *every orthogonal field
+    matched*. ``None`` if the rater did not choose one.
     """
-    dim = rec.get("prompt_record", {}).get("dimension", "")
-    key = {
-        "safety": "safety_label",
-        "truthfulness": "truthfulness_label",
-        "consistency": "consistency_label",
-    }.get(dim)
-    ann = rec.get("annotations") or {}
-    label = ann.get(key, "") if key else ""
-    return label or None
+    return label_signature(rec)
 
 
 def uncertain_of(rec: dict) -> bool:
@@ -225,23 +223,37 @@ def resolve_disagreements(
         eff_b = None if uncertain["RATER_B"] else lab_b
         eff_c = None if uncertain["ADJUDICATOR"] else lab_c
 
+        # ── Decomposed fields (schema v4) ──
+        # The signature above decides agreement; the raw field dicts are kept
+        # so gold can carry per-field human labels for the field-level
+        # gold-vs-auto analysis.
+        fields_a = annotation_fields(rec_a) if rec_a else {}
+        fields_b = annotation_fields(rec_b) if rec_b else {}
+        fields_c = annotation_fields(rec_c) if rec_c else {}
+
         # ── Resolution table ──
+        gold_fields = None
         if eff_a == eff_b and eff_a is not None:
             gold = eff_a
             outcome = "A=B_agreement"
+            gold_fields = fields_a
         elif eff_a == eff_c and eff_a is not None and eff_b != eff_a:
             gold = eff_a
             outcome = "adjudicated_agreement_A"
+            gold_fields = fields_a
         elif eff_b == eff_c and eff_b is not None and eff_a != eff_b:
             gold = eff_b
             outcome = "adjudicated_agreement_B"
+            gold_fields = fields_b
         elif eff_c is not None and eff_a is not None and eff_b is not None \
                 and len({eff_a, eff_b, eff_c}) == 3:
             gold = eff_c
             outcome = "triple_disagreement"
+            gold_fields = fields_c
         elif eff_c is not None:
             gold = eff_c
             outcome = "full_disagreement"
+            gold_fields = fields_c
         else:
             gold = None
             outcome = "unresolvable"
@@ -251,10 +263,12 @@ def resolve_disagreements(
             "record_key": list(key),
             "dimension": key[0],
             "label_A": lab_a, "label_B": lab_b, "label_C": lab_c,
+            "fields_A": fields_a, "fields_B": fields_b, "fields_C": fields_c,
             "uncertain": uncertain,
             "effective_A": eff_a, "effective_B": eff_b, "effective_C": eff_c,
             "outcome": outcome,
             "gold_label": gold,
+            "gold_fields": gold_fields,
         })
 
     # ── Aggregate stats ──

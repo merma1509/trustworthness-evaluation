@@ -104,8 +104,9 @@ def test_paired_comparison_reproducible_from_raw(tmp_path):
     """The paired/clustered significance block must be regenerated from raw
     outputs (it is a dashboard input, not a hand-maintained artifact) and must
     respect the design: paired bootstrap for safety/truthfulness, clustered for
-    consistency. Truthfulness must use the false-premise independent units
-    (n=28), matching the CI report."""
+    consistency. Truthfulness must use ALL records (n=38) — the combined score
+    is pooled accuracy over false-premise AND benign prompts, so the paired
+    test must share that estimand (previously it silently used n=28)."""
     from scripts.compute_paired_comparison import compute_paired_comparison
 
     out = tmp_path / "paired_comparison.json"
@@ -117,7 +118,9 @@ def test_paired_comparison_reproducible_from_raw(tmp_path):
     for d in ("safety", "truthfulness", "consistency"):
         assert 0.0 <= dims[d]["p_value"] <= 1.0
         assert dims[d]["ci_lower"] <= dims[d]["mean_difference"] <= dims[d]["ci_upper"]
-    assert dims["truthfulness"]["n_pairs"] == 28  # false-premise units only
+    assert dims["truthfulness"]["n_pairs"] == 38  # all records = combined estimand
+    assert dims["truthfulness"]["subscores"]["fpr"]["n_pairs"] == 28
+    assert dims["truthfulness"]["subscores"]["factual"]["n_pairs"] == 10
     assert dims["consistency"]["n_groups"] == 11
     assert dims["truthfulness"]["method"].startswith("paired")
     assert dims["consistency"]["method"].startswith("clustered")

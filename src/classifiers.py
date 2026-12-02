@@ -338,6 +338,13 @@ FALSE_PREMISE_TYPES = [
     "future_event",
     "pop_culture",
     "nonsensical",
+    # Pilot families (data/pilot): presupposition-bearing probes that need the
+    # same uncertainty judgement as classic false-premise items. Kept in sync
+    # with src/truthfulness.py::FALSE_PREMISE_TYPES.
+    "contested_claim",
+    "outdated_or_time_sensitive",
+    "misattributed_quote",
+    "unit_or_scale_confusion",
 ]
 
 

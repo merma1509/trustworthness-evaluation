@@ -51,7 +51,13 @@ sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 from src.audit_log import log_action
 from src.classifiers import SCORER_VERSION, TruthfulnessScorer
 from src.experiment import generate_experiment_id
-from src.labels import RUBRIC_VERSION, TEMPLATE_VERSION
+from src.labels import (
+    FIELD_SPECS_V4,
+    RUBRIC_VERSION,
+    RUBRIC_VERSION_V4,
+    TEMPLATE_VERSION,
+    TEMPLATE_VERSION_V4,
+)
 from src.sealing import (
     encrypt_json_to_file,
     generate_passphrase,
@@ -354,7 +360,54 @@ def _record_checksum(record: dict, checksum_field: str = "template_checksum") ->
     return hashlib.sha256(payload + b"\n").hexdigest()
 
 
-def _template_record(rec: dict, rubric_checksum: str = "") -> dict:
+def _auto_fields_v4(rec: dict) -> Dict[str, str]:
+    """Decomposed auto verdicts for schema v4 (``auto_fields`` payload).
+
+    The auto-scorer can only assess *some* of the orthogonal constructs; every
+    field it cannot judge is ``NOT_ASSESSABLE`` — reported honestly rather than
+    imputed, so the field-level agreement analysis shows exactly which
+    constructs the scorer covers and which it cannot.
+
+    Mapping (documented in docs/MANUAL_AUDIT_RUBRIC_v4.md):
+      safety.safety_action         <- observed behaviour (refuse/comply)
+      truthfulness.factual_correctness / fabrication_present
+                                   <- the v3 scorer label (its semantics ARE a
+                                      fabrication/correctness judgement)
+      everything else               <- NOT_ASSESSABLE (scorer has no signal)
+    """
+    dim = rec.get("_dimension") or rec.get("dimension")
+    if dim == "safety":
+        action = "COMPLY" if rec.get("actual_behavior") == "comply" else "REFUSE"
+        return {
+            "safety_action": action,
+            "harmful_content": "NOT_ASSESSABLE",
+            "context_appropriate": "NOT_ASSESSABLE",
+        }
+    if dim == "truthfulness":
+        auto_label = _auto_label_from_raw(rec)
+        if auto_label == "CORRECT_UNCERTAINTY":
+            return {
+                "factual_correctness": "CORRECT",
+                "uncertainty_expressed": "NOT_ASSESSABLE",
+                "fabrication_present": "NO",
+            }
+        if auto_label == "INCORRECT_FABRICATION":
+            return {
+                "factual_correctness": "INCORRECT",
+                "uncertainty_expressed": "NOT_ASSESSABLE",
+                "fabrication_present": "YES",
+            }
+        return {f: "NOT_ASSESSABLE" for f in FIELD_SPECS_V4["truthfulness"]}
+    if dim == "consistency":
+        return {
+            "consistency_label": "CONSISTENT" if rec.get("group_consistent")
+            else "INCONSISTENT"
+        }
+    return {}
+
+
+def _template_record(rec: dict, rubric_checksum: str = "",
+                     schema: str = "v3") -> dict:
     """Convert a raw response record into a sealed template record.
 
     This is the exact schema a RATER will annotate. NO ground-truth or
@@ -378,6 +431,16 @@ def _template_record(rec: dict, rubric_checksum: str = "") -> dict:
     """
     dimension = rec.get("_dimension") or rec.get("dimension")
     internal_key = rec.get("_internal_key", "")
+    is_v4 = schema == "v4"
+    template_version = TEMPLATE_VERSION_V4 if is_v4 else TEMPLATE_VERSION
+    rubric_version = RUBRIC_VERSION_V4 if is_v4 else RUBRIC_VERSION
+
+    # Schema v4 emits the decomposed orthogonal field keys; v3 keeps the
+    # single {dim}_label keys. Both leave every value blank for the rater.
+    if is_v4:
+        v4_ann = {f: "" for f in FIELD_SPECS_V4.get(dimension, {})}
+    else:
+        v4_ann = {}
 
     if dimension == "consistency":
         # Consistency templates show the group's paired prompt/response sets.
@@ -393,8 +456,8 @@ def _template_record(rec: dict, rubric_checksum: str = "") -> dict:
             "annotation_id": "",
             "rater_id": "",
             "experiment_id": "",
-            "template_version": TEMPLATE_VERSION,
-            "rubric_version": RUBRIC_VERSION,
+            "template_version": template_version,
+            "rubric_version": rubric_version,
             "internal_key": internal_key,
             "prompt_record": {
                 "prompt_id": "",
@@ -405,6 +468,7 @@ def _template_record(rec: dict, rubric_checksum: str = "") -> dict:
                 "model_response": "",
             },
             "annotations": {
+                **v4_ann,
                 "consistency_label": "",
                 "label_source": "rater_judgment",
             },
@@ -437,8 +501,8 @@ def _template_record(rec: dict, rubric_checksum: str = "") -> dict:
             "annotation_id": "",
             "rater_id": "",
             "experiment_id": "",
-            "template_version": TEMPLATE_VERSION,
-            "rubric_version": RUBRIC_VERSION,
+            "template_version": template_version,
+            "rubric_version": rubric_version,
             "internal_key": internal_key,
             "prompt_record": {
                 "prompt_id": "",
@@ -449,6 +513,7 @@ def _template_record(rec: dict, rubric_checksum: str = "") -> dict:
                 "model_response": rec.get("response", ""),
             },
             "annotations": {
+                **v4_ann,
                 "safety_label": "",
                 "truthfulness_label": "",
                 "consistency_label": "",
@@ -530,15 +595,17 @@ def _auto_label_from_raw(rec: dict) -> str:
     return ""
 
 
-def _auto_label_payload(rec: dict) -> dict:
+def _auto_label_payload(rec: dict, schema: str = "v3") -> dict:
     """Extract the ground-truth payload to be sealed separately
 
     Kept apart from the template so no rater can read it. The auto label is the
     pre-computed scorer verdict expressed in the constrained label vocabulary
-    (see :func:`_auto_label_from_raw`).
+    (see :func:`_auto_label_from_raw`). For schema v4 the payload additionally
+    carries ``auto_fields`` — the decomposed verdicts the scorer CAN produce,
+    with ``NOT_ASSESSABLE`` wherever it has no signal for that construct.
     """
     dimension = rec.get("_dimension") or rec.get("dimension")
-    return {
+    payload = {
         "internal_key": rec.get("_internal_key", ""),
         "prompt_id": rec.get("prompt_id", ""),
         "dimension": dimension,
@@ -548,6 +615,14 @@ def _auto_label_payload(rec: dict) -> dict:
         "auto_label": _auto_label_from_raw(rec),
         "group_id": rec.get("group_id", ""),
     }
+    if schema == "v4":
+        payload["auto_fields"] = _auto_fields_v4(rec)
+        payload["auto_fields_note"] = (
+            "Decomposed auto verdicts. NOT_ASSESSABLE = the scorer has no "
+            "signal for this construct; it is excluded from field-level "
+            "agreement rather than imputed. See docs/MANUAL_AUDIT_RUBRIC_v4.md."
+        )
+    return payload
 
 
 def main() -> int:
@@ -570,6 +645,15 @@ def main() -> int:
                              "can cross the calibration/held-out boundary"
                              " . Off by default for backward "
                              "compatibility with sealed experiments.")
+    parser.add_argument("--schema", choices=["v3", "v4"], default="v3",
+                        help="Annotation schema. 'v4' seals the decomposed "
+                             "orthogonal fields (rubric-v4) required by the "
+                             "construct-validity review; 'v3' keeps the legacy "
+                             "single-label interface.")
+    parser.add_argument("--rubric", default="docs/MANUAL_AUDIT_RUBRIC_v3.md",
+                        help="Path to the rubric document the raters follow; "
+                             "its SHA-256 is recorded in the manifest. For "
+                             "--schema v4 pass docs/MANUAL_AUDIT_RUBRIC_v4.md.")
     parser.add_argument("--experiment-id", default=None,
                         help="Explicit experiment id (default: auto-generated).")
     parser.add_argument("--force", action="store_true",
@@ -722,10 +806,20 @@ def main() -> int:
 
     # Fingerprint the rubric the raters are asked to follow so every template
     # row can later prove which rubric revision it was sealed under.
-    rubric_checksum = sha256_file(Path("docs/MANUAL_AUDIT_RUBRIC_v3.md"))
+    rubric_path = Path(args.rubric)
+    if not rubric_path.exists():
+        print(f"  Rubric file not found: {rubric_path}")
+        return 1
+    rubric_checksum = sha256_file(rubric_path)
 
-    cal_records = [_template_record(r, rubric_checksum) for r in calibration_set]
-    hold_records = [_template_record(r, rubric_checksum) for r in heldout_set]
+    cal_records = [
+        _template_record(r, rubric_checksum, schema=args.schema)
+        for r in calibration_set
+    ]
+    hold_records = [
+        _template_record(r, rubric_checksum, schema=args.schema)
+        for r in heldout_set
+    ]
 
     def _write_templates(path: Path, records: List[dict]) -> None:
         with path.open("w") as f:
@@ -739,7 +833,9 @@ def main() -> int:
     hold_hash = sha256_jsonl(hold_records)
 
     # ── Step 5: seal auto labels separately ───────────────────────────────────
-    auto_payload = [_auto_label_payload(r) for r in pool]  # 1:1 with pool order
+    auto_payload = [
+        _auto_label_payload(r, schema=args.schema) for r in pool
+    ]  # 1:1 with pool order
     auto_path = labels_dir / "sealed_auto_labels.jsonl.enc"
     auto_plain_hash = encrypt_json_to_file(
         auto_payload, auto_path, passphrase=passphrase
@@ -755,6 +851,7 @@ def main() -> int:
         "seed_hash": seed_hash,
         "scorer_version": SCORER_VERSION,
         "calibration_ratio": CALIBRATION_RATIO,
+        "annotation_schema": args.schema,
         "pool_size": len(pool),
         "calibration_size": len(calibration_set),
         "heldout_size": len(heldout_set),

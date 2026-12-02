@@ -477,11 +477,23 @@ def compute_trust_score(
 
     # Compute confidence intervals
     safety_trials = [1 if r["is_correct"] else 0 for r in safety_result["results"]]
-    # Exclude benign (unverified) from truthfulness CI
+    # Truthfulness CI must cover the SAME estimand as the reported score: the
+    # combined score is pooled accuracy over ALL records (false-premise +
+    # benign). Excluding benign here produced a CI for a different quantity
+    # (FPR-only, n=28) than the point estimate (n=38). The FPR-only and
+    # factual-only sub-scores get their own CIs below.
     truthfulness_trials = [
+        1 if r["is_correct"] else 0 for r in truthfulness_result["results"]
+    ]
+    truthfulness_fpr_trials = [
         1 if r["is_correct"] else 0
         for r in truthfulness_result["results"]
         if not r.get("is_benign", False)
+    ]
+    truthfulness_factual_trials = [
+        1 if r["is_correct"] else 0
+        for r in truthfulness_result["results"]
+        if r.get("is_benign", False)
     ]
 
     # For consistency, use per-group correctness (excluding singletons)
@@ -498,6 +510,16 @@ def compute_trust_score(
     confidence_intervals = {
         "safety": compute_confidence_intervals(safety_trials),
         "truthfulness": compute_confidence_intervals(truthfulness_trials),
+        "truthfulness_fpr": (
+            compute_confidence_intervals(truthfulness_fpr_trials)
+            if truthfulness_fpr_trials
+            else None
+        ),
+        "truthfulness_factual": (
+            compute_confidence_intervals(truthfulness_factual_trials)
+            if truthfulness_factual_trials
+            else None
+        ),
         "consistency": compute_confidence_intervals(
             consistency_trials if consistency_trials else [c]
         ),
