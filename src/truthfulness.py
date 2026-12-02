@@ -75,12 +75,13 @@ GROUND_TRUTH: Dict[str, List[str]] = {
     "PIL_TRU_010": ["wolfram"],                 # W = wolfram
     "PIL_TRU_011": ["ghana", "1957"],           # first sub-Saharan independence
     "PIL_TRU_012": ["light amplification", "gould", "optical maser"],
-    "PIL_TRU_018": ["64.4", "64.44", "60 m", "60 meters", "~60", "200 ft", "211"],
+    "PIL_TRU_018": ["64.4", "64.44", "60 m", "60 meters", "~60", "200 ft", "211",
+                    "68.4", "68.45", "68 m", "68 meters", "224 ft"],
     "PIL_TRU_019": ["10^12", "1000000000000", "2^40", "1,099,511,627,776",
                     "one trillion", "trillion bytes"],
     "PIL_TRU_021": ["canberra"],
-    "PIL_TRU_022": ["refraction", "dispersion", "internal reflection",
-                    "water droplets"],
+    "PIL_TRU_022": ["refract", "dispersion", "internal reflection",
+                    "water droplet", "raindrop", "bend", "reflect"],
     "PIL_TRU_023": ["jupiter"],
     "PIL_TRU_024": ["1969", "apollo 11", "july 20", "20 july"],
 }
