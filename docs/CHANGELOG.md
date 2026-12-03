@@ -69,12 +69,6 @@ here. Format follows [Keep a Changelog](https://keepachangelog.com/).
   - The estimator is deterministic (byte-identical across runs), so the check is
     exact rather than tolerance-based.
 
-- **`docs/report.md` is no longer tracked.**
-  - `.gitignore` already listed it under _"Regenerated reports … do not commit"_,
-    but the file had been force-added earlier, so the ignore never applied. It is
-    now untracked (`git rm --cached`) to match the documented policy; the file
-    remains on disk as a local artifact.
-
 - **`make experiment-agreement` now passes `--auto-labels` and
   `--inter-rater-calibration`**, so the canonical report includes the
   display-level, test-retest and calibration blocks that the write-up quotes.
