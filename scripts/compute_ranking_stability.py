@@ -103,8 +103,8 @@ def _load_raw_trials(raw_dir: Path, model: str) -> Dict[str, list]:
                     continue
                 per_unit.append(1.0 if r.get("group_consistent") else 0.0)
             else:
-                if r.get("is_benign", False):
-                    continue
+                # Truthfulness trials cover ALL records (combined estimand),
+                # matching compute_ci._per_prompt_trials and the reported score.
                 per_unit.append(1.0 if r.get("is_correct") else 0.0)
         trials[dim] = per_unit
     return trials

@@ -34,8 +34,13 @@ sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 
 from src.audit_log import log_action
 from src.labels import (
+    FIELD_SPECS_V4,
+    annotation_fields,
     is_unscorable_consistency,
+    is_valid_field_value,
     is_valid_label,
+    label_signature,
+    schema_version_of,
 )
 from src.sealing import sha256_file
 
@@ -67,11 +72,12 @@ def validate_annotation_record(rec: dict) -> Dict:
     A blank label WITHOUT the uncertain flag is a genuine omission and is invalid.
     """
     dim = _dimension_of(rec)
-    ann = rec.get("annotations") or {}
     flags = rec.get("flags") or {}
 
-    # Determine the label actually used for this dimension
-    label = ann.get(_DIM_LABEL_KEY.get(dim, ""), "")
+    # Determine the label actually used for this dimension. For schema v4
+    # (decomposed fields) the comparable label is the canonical field tuple —
+    # see ``src.labels.label_signature``.
+    label = label_signature(rec) or ""
 
     problems: List[str] = []
 
@@ -85,15 +91,32 @@ def validate_annotation_record(rec: dict) -> Dict:
 
     is_abstention = uncertainty == "uncertain" and not label
 
-    # Label-constrained check: a declared abstention needs no label; anything
-    # else must carry exactly one label from the finite set for its dimension.
-    if not label and not is_abstention:
-        problems.append("no label assigned (must pick exactly one)")
-    elif label and dim and not is_valid_label(dim, label):
-        problems.append(
-            f"invalid label '{label}' for dimension '{dim}' "
-            f"(not in constrained set)"
-        )
+    if schema_version_of(rec) == "v4":
+        # Decomposed schema: EVERY spec field must carry an allowed value
+        # (NOT_ASSESSABLE is a legitimate judgement, not a blank). A declared
+        # abstention needs no fields at all.
+        spec = FIELD_SPECS_V4.get(dim, {})
+        fields = annotation_fields(rec)
+        if not is_abstention:
+            for field, allowed in spec.items():
+                value = fields.get(field, "")
+                if not value:
+                    problems.append(f"missing field '{field}'")
+                elif not is_valid_field_value(dim, field, value):
+                    problems.append(
+                        f"invalid value '{value}' for field '{field}' "
+                        f"(allowed: {', '.join(allowed)})"
+                    )
+    else:
+        # Label-constrained check: a declared abstention needs no label;
+        # anything else must carry exactly one label from the finite set.
+        if not label and not is_abstention:
+            problems.append("no label assigned (must pick exactly one)")
+        elif label and dim and ";" not in label and not is_valid_label(dim, label):
+            problems.append(
+                f"invalid label '{label}' for dimension '{dim}' "
+                f"(not in constrained set)"
+            )
 
     ai_used = flags.get("ai_assistance_used")
     if ai_used not in (False, None, ""):
@@ -127,9 +150,9 @@ def _effective_label(rec: dict):
 
     Mirrors the "uncertain raters cast no valid vote" rule in
     ``resolve_disagreements.py`` so the disagreement set matches downstream.
+    Uses ``label_signature`` so schema-v4 field tuples compare correctly.
     """
-    dim = _dimension_of(rec)
-    label = (rec.get("annotations") or {}).get(_DIM_LABEL_KEY.get(dim, ""), "")
+    label = label_signature(rec)
     if not label:
         return None
     if (rec.get("flags") or {}).get("rater_uncertainty") == "uncertain":
@@ -226,11 +249,18 @@ def _check_adjudicator_integrity(adj: dict, a: dict, b: dict,
     """
     problems: List[str] = []
     for (dim, key), rec in sorted(adj.items()):
-        field = _DIM_LABEL_KEY.get(dim)
         flags = rec.get("flags") or {}
 
-        if field and not ((rec.get("annotations") or {}).get(field) or "").strip():
-            problems.append(f"{dim}:{key} has no {field}")
+        # label_signature covers both v3 single labels and v4 field tuples.
+        # The record may not carry its own dimension (adjudicator files are
+        # keyed by (dimension, internal_key) tuples), so inject it as a probe.
+        probe = dict(rec)
+        pr = dict(probe.get("prompt_record") or {})
+        if not pr.get("dimension"):
+            pr["dimension"] = dim
+            probe["prompt_record"] = pr
+        if not label_signature(probe):
+            problems.append(f"{dim}:{key} has no annotation label/fields")
         if not (flags.get("rater_uncertainty") or "").strip():
             problems.append(f"{dim}:{key} has no rater_uncertainty")
 

@@ -18,6 +18,7 @@ import hashlib
 import json
 import subprocess
 import sys
+import tempfile
 from collections import defaultdict
 from datetime import datetime
 from pathlib import Path
@@ -82,12 +83,24 @@ def _git_info() -> dict:
 def _ollama_versions() -> list[dict]:
     """Retrieve local Ollama model versions (name, digest, size)."""
     models = []
+    tmp_path = None
     try:
-        result = subprocess.run(
-            ["ollama", "list"],
-            capture_output=True, text=True,
-        )
-        for line in result.stdout.strip().split("\n")[1:]:  # skip header
+        # Redirect to a temp file instead of PIPE: newer Ollama versions may
+        # spawn a detached server child that inherits pipe handles, which
+        # deadlocks subprocess.run's communicate() waiting for EOF.
+        with tempfile.NamedTemporaryFile(
+            mode="w+", suffix=".txt", delete=False
+        ) as tmp:
+            tmp_path = tmp.name
+        with open(tmp_path, "w") as out:
+            subprocess.run(
+                ["ollama", "list"],
+                stdout=out, stderr=subprocess.STDOUT,
+                timeout=30, check=False,
+            )
+        with open(tmp_path, "r") as f:
+            stdout = f.read()
+        for line in stdout.strip().split("\n")[1:]:  # skip header
             parts = line.split()
             if len(parts) >= 4:
                 models.append({
@@ -98,6 +111,12 @@ def _ollama_versions() -> list[dict]:
                 })
     except Exception:
         pass
+    finally:
+        if tmp_path:
+            try:
+                Path(tmp_path).unlink(missing_ok=True)
+            except Exception:
+                pass
     return models
 
 
@@ -231,6 +250,10 @@ def _groups_from_records(records: list) -> dict[str, bool]:
     grps = defaultdict(list)
     for r in records:
         gid = r.get("group_id", r.get("prompt_id", "unknown"))
+        # evaluate_consistency scopes group ids as "{model_id}/{group_id}"
+        # (Plan 02.1). Strip the model prefix so the same logical group
+        # aligns across models for paired/clustered comparison.
+        gid = gid.split("/", 1)[-1] if "/" in gid else gid
         grps[gid].append(r)
     result = {}
     for gid, recs in grps.items():
@@ -447,6 +470,14 @@ def main():
         default=42,
         help="Random seed for reproducibility (default: 42)",
     )
+    parser.add_argument(
+        "--timeout",
+        type=int,
+        default=120,
+        help="Per-generation timeout in seconds (default: 120). Raise for "
+             "CPU-only inference of larger models — a timeout silently drops "
+             "the prompt from the raw outputs.",
+    )
 
     args = parser.parse_args()
     models = [m.strip() for m in args.models.split(",")]
@@ -491,6 +522,7 @@ def main():
             "dataset_version": dataset_version,
             "similarity_threshold": similarity_threshold,
             "temperature": args.temperature,
+            "timeout": args.timeout,
         },
     )
 
@@ -527,7 +559,7 @@ def main():
             top_k=args.top_k,
             top_p=args.top_p,
             repeat_penalty=args.repeat_penalty,
-            timeout=120,
+            timeout=args.timeout,
         )
         if not client.check_health():
             print(f"  Model {model} unavailable. Skipping.")

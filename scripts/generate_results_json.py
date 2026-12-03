@@ -47,7 +47,7 @@ def main() -> int:
     trust_path = out_dir / "trustscore_report.json"
     trust_report = {
         "pipeline": "scripts/generate_results_json.py",
-        "source": str(scores_path),
+        "source": scores_path.as_posix(),
         "trustscore_by_model": scores.get("trustscore_by_model", {}),
         "weights_default": scores.get("weights_default", []),
     }

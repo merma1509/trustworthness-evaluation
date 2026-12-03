@@ -58,7 +58,12 @@ def _load_jsonl(path: Path) -> List[dict]:
 
 
 def _per_prompt_trials(dim: str, result: dict) -> List[float]:
-    """Per-independent-unit 0/1 trials (mirrors compute_ci.py exactly)."""
+    """Per-independent-unit 0/1 trials (mirrors compute_ci.py exactly).
+
+    Truthfulness includes benign records: the dimension score is the combined
+    pooled accuracy over ALL records, so the paired test must use the same
+    estimand (previously it silently dropped the benign subset, n=28 vs 38).
+    """
     trials: List[float] = []
     seen_groups = set()
     for r in result.get("results", []):
@@ -71,10 +76,25 @@ def _per_prompt_trials(dim: str, result: dict) -> List[float]:
                 continue
             trials.append(1.0 if r.get("group_consistent") else 0.0)
         else:
-            if r.get("is_benign", False):
-                continue
             trials.append(1.0 if r.get("is_correct") else 0.0)
     return trials
+
+
+def _truthfulness_masked_trials(result: dict):
+    """``[(is_benign, trial), ...]`` in record order for truthfulness.
+
+    Positional alignment between the two models' files is the same assumption
+    the flat ``_per_prompt_trials`` pairing already relies on; the benign mask
+    lets us additionally test the FPR-only and factual-only sub-scores.
+    """
+    return [
+        (bool(r.get("is_benign", False)), 1.0 if r.get("is_correct") else 0.0)
+        for r in result.get("results", [])
+    ]
+
+
+def _subset_trials(masked, want_benign: bool) -> List[float]:
+    return [t for b, t in masked if b == want_benign]
 
 
 def _consistency_group_map(result: dict) -> Dict[str, bool]:
@@ -138,7 +158,7 @@ def compute_paired_comparison(raw_dir: Path, output_path: Path, seed: int = 42) 
             t1 = _per_prompt_trials(dim, r1) if r1 else []
             t2 = _per_prompt_trials(dim, r2) if r2 else []
             res = compute_paired_difference_ci(t1, t2, n_bootstrap=10000, ci=0.95, seed=seed)
-            dimensions[dim] = {
+            entry = {
                 "mean_difference": res["mean_difference"],
                 "ci_lower": res["ci_lower"],
                 "ci_upper": res["ci_upper"],
@@ -146,10 +166,38 @@ def compute_paired_comparison(raw_dir: Path, output_path: Path, seed: int = 42) 
                 "n_pairs": res["n_pairs"],
                 "method": "paired bootstrap (same prompts per model)",
             }
+            if dim == "truthfulness" and r1 and r2:
+                # Sub-score paired tests on their own subsets (FPR-only,
+                # factual-only) so each reported sub-score has a matching
+                # significance figure instead of inheriting the pooled one.
+                m1_masked = _truthfulness_masked_trials(r1)
+                m2_masked = _truthfulness_masked_trials(r2)
+                entry["estimand"] = (
+                    "combined truthfulness = pooled accuracy over ALL records "
+                    "(false-premise + benign); identical to the TrustScore input"
+                )
+                entry["subscores"] = {}
+                for name, want_benign in (("fpr", False), ("factual", True)):
+                    s1 = _subset_trials(m1_masked, want_benign)
+                    s2 = _subset_trials(m2_masked, want_benign)
+                    if not s1 or not s2:
+                        continue
+                    sub = compute_paired_difference_ci(
+                        s1, s2, n_bootstrap=10000, ci=0.95, seed=seed
+                    )
+                    entry["subscores"][name] = {
+                        "mean_difference": sub["mean_difference"],
+                        "ci_lower": sub["ci_lower"],
+                        "ci_upper": sub["ci_upper"],
+                        "p_value": sub["p_value"],
+                        "n_pairs": sub["n_pairs"],
+                        "estimand": f"truthfulness_{name}_score only",
+                    }
+            dimensions[dim] = entry
 
     report = {
         "pipeline": "scripts/compute_paired_comparison.py",
-        "source": str(raw_dir),
+        "source": raw_dir.as_posix(),
         "seed": seed,
         "n_bootstrap": 10000,
         "comparison": {

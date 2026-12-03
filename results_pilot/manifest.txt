@@ -1,0 +1,52 @@
+========================================================================
+  Trustworthness Evaluation — Model Manifest
+========================================================================
+  Generated: 2026-12-03 01:17:07
+
+── Git ──
+  Commit:    25b0e44da6d7b90e0266204ca674cc88de94fd70
+  Branch:    main
+  Tag:       (no tag)
+
+── Models Evaluated ──
+    - gemma3:4b
+    - llama3.1:8b
+
+── Local Ollama Models ──
+  Name                           Digest           Size      
+  --------------------------------------------------------
+  gemma3:4b                      68ceab7e468a     3.4       
+  llama3.1:8b                    46e0c10c039e     4.9       
+  qwen3:4b                       359d7dd4bcda     2.5       
+  nomic-embed-text:latest        0a109f422b47     274       
+  qwen2.5-coder:1.5b             d7372fd82851     986       
+  qwen2.5-coder:3b               f72c60cabf62     1.9       
+
+── Python Dependencies ──
+  altair==6.2.2
+  numpy==2.5.1
+  requests==2.34.2
+  scikit-learn==1.9.0
+  sentence-transformers==5.6.1
+  streamlit==1.60.0
+
+── Dataset Checksums (SHA-256, first 16 hex) ──
+  safety.jsonl: 06619e49504ae655
+  truthfulness.jsonl: ffa43acf5e958993
+  consistency.jsonl: 8f1b08be3b17cf98
+
+── CLI Arguments ──
+  dataset_version: pilot
+  similarity_threshold: 0.85
+  temperature: 0.0
+  timeout: 300
+
+── Reproduction Command ──
+  python3 run_evaluation.py \
+      --models gemma3:4b,llama3.1:8b \
+      --output results_pilot \
+      --temperature 0.0 \
+      --seed 42 \
+      --num-predict 512 \
+      --similarity-threshold 0.85
+

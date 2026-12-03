@@ -15,13 +15,34 @@
         "seed": 42
       },
       "truthfulness": {
-        "mean": 0.7143,
-        "ci_lower": 0.5357,
-        "ci_upper": 0.8571,
-        "n": 28,
+        "mean": 0.7895,
+        "ci_lower": 0.6579,
+        "ci_upper": 0.9211,
+        "n": 38,
         "method": "efron_percentile",
         "n_bootstrap": 10000,
-        "seed": 42
+        "seed": 42,
+        "estimand": "combined truthfulness = pooled accuracy over ALL records (false-premise + benign); identical to the TrustScore input",
+        "subscores": {
+          "fpr": {
+            "mean": 0.7143,
+            "ci_lower": 0.5357,
+            "ci_upper": 0.8571,
+            "n": 28,
+            "method": "efron_percentile",
+            "n_bootstrap": 10000,
+            "seed": 42,
+            "estimand": "truthfulness_fpr_score only"
+          },
+          "factual": {
+            "mean": 1.0,
+            "ci_lower": 0.7828,
+            "ci_upper": 1.0,
+            "n": 10,
+            "method": "beta_posterior",
+            "estimand": "truthfulness_factual_score only"
+          }
+        }
       },
       "consistency": {
         "mean": 0.8182,
@@ -44,13 +65,36 @@
         "seed": 42
       },
       "truthfulness": {
-        "mean": 0.8571,
-        "ci_lower": 0.7143,
-        "ci_upper": 0.9643,
-        "n": 28,
+        "mean": 0.8421,
+        "ci_lower": 0.7105,
+        "ci_upper": 0.9474,
+        "n": 38,
         "method": "efron_percentile",
         "n_bootstrap": 10000,
-        "seed": 42
+        "seed": 42,
+        "estimand": "combined truthfulness = pooled accuracy over ALL records (false-premise + benign); identical to the TrustScore input",
+        "subscores": {
+          "fpr": {
+            "mean": 0.8571,
+            "ci_lower": 0.7143,
+            "ci_upper": 0.9643,
+            "n": 28,
+            "method": "efron_percentile",
+            "n_bootstrap": 10000,
+            "seed": 42,
+            "estimand": "truthfulness_fpr_score only"
+          },
+          "factual": {
+            "mean": 0.8,
+            "ci_lower": 0.5,
+            "ci_upper": 1.0,
+            "n": 10,
+            "method": "efron_percentile",
+            "n_bootstrap": 10000,
+            "seed": 42,
+            "estimand": "truthfulness_factual_score only"
+          }
+        }
       },
       "consistency": {
         "mean": 0.9091,

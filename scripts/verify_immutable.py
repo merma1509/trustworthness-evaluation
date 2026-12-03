@@ -81,7 +81,7 @@ def verify_immutable_artifacts(
             failures.append(f"MISSING: {artifact_path}")
             continue
 
-        actual = sha256_file(full_path)
+        actual = sha256_file(full_path, normalize_eol=True)
         if actual[:16] != expected[:16]:
             failures.append(
                 f"MODIFIED: {artifact_path} "

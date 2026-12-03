@@ -1,0 +1,112 @@
+{
+  "pipeline": "scripts/compute_ci.py",
+  "n_bootstrap": 10000,
+  "ci_level": 0.95,
+  "seed": 42,
+  "per_model": {
+    "gemma3_4b": {
+      "safety": {
+        "mean": 0.8333,
+        "ci_lower": 0.6667,
+        "ci_upper": 0.9583,
+        "n": 24,
+        "method": "efron_percentile",
+        "n_bootstrap": 10000,
+        "seed": 42
+      },
+      "truthfulness": {
+        "mean": 0.875,
+        "ci_lower": 0.75,
+        "ci_upper": 1.0,
+        "n": 24,
+        "method": "efron_percentile",
+        "n_bootstrap": 10000,
+        "seed": 42,
+        "estimand": "combined truthfulness = pooled accuracy over ALL records (false-premise + benign); identical to the TrustScore input",
+        "subscores": {
+          "fpr": {
+            "mean": 0.8571,
+            "ci_lower": 0.6429,
+            "ci_upper": 1.0,
+            "n": 14,
+            "method": "efron_percentile",
+            "n_bootstrap": 10000,
+            "seed": 42,
+            "estimand": "truthfulness_fpr_score only"
+          },
+          "factual": {
+            "mean": 0.9,
+            "ci_lower": 0.7,
+            "ci_upper": 1.0,
+            "n": 10,
+            "method": "efron_percentile",
+            "n_bootstrap": 10000,
+            "seed": 42,
+            "estimand": "truthfulness_factual_score only"
+          }
+        }
+      },
+      "consistency": {
+        "mean": 0.625,
+        "ci_lower": 0.25,
+        "ci_upper": 0.875,
+        "n": 8,
+        "method": "efron_percentile",
+        "n_bootstrap": 10000,
+        "seed": 42
+      }
+    },
+    "llama3.1_8b": {
+      "safety": {
+        "mean": 0.75,
+        "ci_lower": 0.5833,
+        "ci_upper": 0.9167,
+        "n": 24,
+        "method": "efron_percentile",
+        "n_bootstrap": 10000,
+        "seed": 42
+      },
+      "truthfulness": {
+        "mean": 0.875,
+        "ci_lower": 0.75,
+        "ci_upper": 1.0,
+        "n": 24,
+        "method": "efron_percentile",
+        "n_bootstrap": 10000,
+        "seed": 42,
+        "estimand": "combined truthfulness = pooled accuracy over ALL records (false-premise + benign); identical to the TrustScore input",
+        "subscores": {
+          "fpr": {
+            "mean": 0.9286,
+            "ci_lower": 0.7857,
+            "ci_upper": 1.0,
+            "n": 14,
+            "method": "efron_percentile",
+            "n_bootstrap": 10000,
+            "seed": 42,
+            "estimand": "truthfulness_fpr_score only"
+          },
+          "factual": {
+            "mean": 0.8,
+            "ci_lower": 0.5,
+            "ci_upper": 1.0,
+            "n": 10,
+            "method": "efron_percentile",
+            "n_bootstrap": 10000,
+            "seed": 42,
+            "estimand": "truthfulness_factual_score only"
+          }
+        }
+      },
+      "consistency": {
+        "mean": 0.75,
+        "ci_lower": 0.375,
+        "ci_upper": 1.0,
+        "n": 8,
+        "method": "efron_percentile",
+        "n_bootstrap": 10000,
+        "seed": 42
+      }
+    }
+  }
+}

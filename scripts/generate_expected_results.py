@@ -43,6 +43,7 @@ def build_expected(
     ci: dict,
     ranking: dict,
     trust: dict,
+    paired: dict = None,
 ) -> Dict:
     """Assemble the expected-results structure from the committed reports."""
 
@@ -64,6 +65,18 @@ def build_expected(
         "ci": {},
         "ranking": {"configurations": []},
     }
+
+    # Paired/clustered comparison reference: verify_results compares the
+    # regenerated paired_comparison.json against THIS committed block (the
+    # paired bootstrap is seeded, so any drift invalidates the published
+    # "no significant difference" claim). Without it the paired check is
+    # silently skipped.
+    if paired and paired.get("dimensions"):
+        expected["paired"] = {
+            "dimensions": paired["dimensions"],
+            "comparison": paired.get("comparison"),
+            "seed": paired.get("seed"),
+        }
 
     per_model = (scores or {}).get("per_model", {})
     for m in models:
@@ -110,13 +123,14 @@ def main() -> int:
     ci = _load(results / "ci_report.json")
     ranking = _load(results / "ranking_stability.json")
     trust = _load(results / "trustscore_report.json")
+    paired = _load(results / "paired_comparison.json")
 
     if scores is None or ci is None or ranking is None or trust is None:
         print("  ✗ Missing one of scores_report.json / ci_report.json / "
               "ranking_stability.json / trustscore_report.json in", results)
         return 1
 
-    expected = build_expected(scores, ci, ranking, trust)
+    expected = build_expected(scores, ci, ranking, trust, paired=paired)
 
     out = Path(args.output)
     out.parent.mkdir(parents=True, exist_ok=True)

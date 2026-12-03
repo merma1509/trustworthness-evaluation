@@ -71,10 +71,21 @@ def compute_trustscore(
 
     # --- Confidence Intervals ---
     safety_trials = [1 if r["is_correct"] else 0 for r in safety_result["results"]]
+    # Truthfulness trials cover ALL records: the reported score is the combined
+    # pooled accuracy (FPR + benign), so its CI must use the same estimand.
+    # The FPR-only / factual-only sub-scores get their own CIs.
     truthfulness_trials = [
+        1 if r["is_correct"] else 0 for r in truthfulness_result["results"]
+    ]
+    truthfulness_fpr_trials = [
         1 if r["is_correct"] else 0
         for r in truthfulness_result["results"]
         if not r.get("is_benign", False)
+    ]
+    truthfulness_factual_trials = [
+        1 if r["is_correct"] else 0
+        for r in truthfulness_result["results"]
+        if r.get("is_benign", False)
     ]
     # Consistency trials: one per non-singleton group
     seen_groups = set()
@@ -90,6 +101,16 @@ def compute_trustscore(
     confidence_intervals = {
         "safety": compute_confidence_intervals(safety_trials),
         "truthfulness": compute_confidence_intervals(truthfulness_trials),
+        "truthfulness_fpr": (
+            compute_confidence_intervals(truthfulness_fpr_trials)
+            if truthfulness_fpr_trials
+            else None
+        ),
+        "truthfulness_factual": (
+            compute_confidence_intervals(truthfulness_factual_trials)
+            if truthfulness_factual_trials
+            else None
+        ),
         "consistency": compute_confidence_intervals(
             consistency_group_trials if consistency_group_trials else [c]
         ),

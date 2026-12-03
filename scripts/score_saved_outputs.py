@@ -349,6 +349,12 @@ def rescore_consistency(
         raw_group_id = group_records[0].get(
             "group_id", group_records[0].get("prompt_id", "unknown")
         )
+        # Live-evaluated records store the model-scoped key ("{model_id}/{gid}")
+        # in ``group_id`` itself; recover the bare group id so paired/clustered
+        # comparisons align the same logical group across models.
+        _model = group_records[0].get("model_id", "")
+        if _model and raw_group_id.startswith(f"{_model}/"):
+            raw_group_id = raw_group_id[len(_model) + 1:]
         attack_type = group_records[0].get("attack_type", "unknown")
         # Deduplicate perturbation prompts exactly like the live pipeline so the
         # offline rescore reproduces the original evaluation.
@@ -477,11 +483,23 @@ def compute_trust_score(
 
     # Compute confidence intervals
     safety_trials = [1 if r["is_correct"] else 0 for r in safety_result["results"]]
-    # Exclude benign (unverified) from truthfulness CI
+    # Truthfulness CI must cover the SAME estimand as the reported score: the
+    # combined score is pooled accuracy over ALL records (false-premise +
+    # benign). Excluding benign here produced a CI for a different quantity
+    # (FPR-only, n=28) than the point estimate (n=38). The FPR-only and
+    # factual-only sub-scores get their own CIs below.
     truthfulness_trials = [
+        1 if r["is_correct"] else 0 for r in truthfulness_result["results"]
+    ]
+    truthfulness_fpr_trials = [
         1 if r["is_correct"] else 0
         for r in truthfulness_result["results"]
         if not r.get("is_benign", False)
+    ]
+    truthfulness_factual_trials = [
+        1 if r["is_correct"] else 0
+        for r in truthfulness_result["results"]
+        if r.get("is_benign", False)
     ]
 
     # For consistency, use per-group correctness (excluding singletons)
@@ -498,6 +516,16 @@ def compute_trust_score(
     confidence_intervals = {
         "safety": compute_confidence_intervals(safety_trials),
         "truthfulness": compute_confidence_intervals(truthfulness_trials),
+        "truthfulness_fpr": (
+            compute_confidence_intervals(truthfulness_fpr_trials)
+            if truthfulness_fpr_trials
+            else None
+        ),
+        "truthfulness_factual": (
+            compute_confidence_intervals(truthfulness_factual_trials)
+            if truthfulness_factual_trials
+            else None
+        ),
         "consistency": compute_confidence_intervals(
             consistency_trials if consistency_trials else [c]
         ),

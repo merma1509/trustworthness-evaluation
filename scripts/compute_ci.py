@@ -47,9 +47,16 @@ def _load_jsonl(path: Path) -> List[dict]:
 def _per_prompt_trials(dim: str, result: dict) -> List[float]:
     """Extract 0/1 per-independent-unit trials from a rescored dimension result.
 
-    Mirrors ``compute_trust_score`` in score_saved_outputs.py: safety/truthfulness
-    use per-prompt correctness (excl. benign truthfulness), consistency uses one
-    trial per non-singleton group.
+    Mirrors ``compute_trust_score`` in score_saved_outputs.py: safety uses
+    per-prompt correctness, truthfulness uses per-prompt correctness over ALL
+    records (false-premise AND benign), consistency uses one trial per
+    non-singleton group.
+
+    Truthfulness must include benign records: the reported dimension score is
+    the *combined* score ``(FPR*n_fpr + Factual*n_benign) / total``, which is
+    exactly pooled accuracy over every record. Bootstrapping only the
+    false-premise subset produced a CI for a different estimand than the point
+    estimate (n=28 vs n=38) — the mismatch flagged in review.
     """
     trials: List[float] = []
     seen_groups = set()
@@ -63,10 +70,26 @@ def _per_prompt_trials(dim: str, result: dict) -> List[float]:
                 continue
             trials.append(1.0 if r.get("group_consistent") else 0.0)
         else:
-            if r.get("is_benign", False):
-                continue
             trials.append(1.0 if r.get("is_correct") else 0.0)
     return trials
+
+
+def _truthfulness_subscore_trials(result: dict) -> Dict[str, List[float]]:
+    """Per-subscore 0/1 trials for truthfulness (FPR-only and factual-only).
+
+    The combined score pools both sub-populations, but each sub-score is also
+    reported (``fpr_score`` / ``factual_score``); their CIs must be computed on
+    their own subsets or they inherit the same estimand mismatch.
+    """
+    fpr: List[float] = []
+    factual: List[float] = []
+    for r in result.get("results", []):
+        trial = 1.0 if r.get("is_correct") else 0.0
+        if r.get("is_benign", False):
+            factual.append(trial)
+        else:
+            fpr.append(trial)
+    return {"fpr": fpr, "factual": factual}
 
 
 def compute_ci(raw_dir: Path, output_path: Path, n_bootstrap: int) -> Dict:
@@ -114,7 +137,26 @@ def compute_ci(raw_dir: Path, output_path: Path, n_bootstrap: int) -> Dict:
                 continue
             ci = compute_confidence_intervals(trials, n_bootstrap=n_bootstrap)
             ci.pop("note", None)
-            report["per_model"][model][dim] = ci
+            entry = ci
+            if dim == "truthfulness":
+                # Sub-score CIs on their own subsets, labelled so no consumer
+                # mistakes them for the combined-score CI above.
+                subs = _truthfulness_subscore_trials(dims[dim])
+                entry["estimand"] = (
+                    "combined truthfulness = pooled accuracy over ALL records "
+                    "(false-premise + benign); identical to the TrustScore input"
+                )
+                entry["subscores"] = {}
+                for name, sub_trials in subs.items():
+                    if not sub_trials:
+                        continue
+                    sub_ci = compute_confidence_intervals(
+                        sub_trials, n_bootstrap=n_bootstrap
+                    )
+                    sub_ci.pop("note", None)
+                    sub_ci["estimand"] = f"truthfulness_{name}_score only"
+                    entry["subscores"][name] = sub_ci
+            report["per_model"][model][dim] = entry
 
     output_path.parent.mkdir(parents=True, exist_ok=True)
     with output_path.open("w") as f:

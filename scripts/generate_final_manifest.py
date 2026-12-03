@@ -43,7 +43,7 @@ def build_checksums(base_dir: Path, artifacts: List[str]) -> Dict[str, str]:
         if not p.exists():
             print(f"  (note) artifact absent, skipped from manifest: {rel}")
             continue
-        digest = sha256_file(p)
+        digest = sha256_file(p, normalize_eol=True)
         checksums[rel] = f"sha256:{digest[:16]}"
     return checksums
 
