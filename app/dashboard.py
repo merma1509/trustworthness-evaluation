@@ -20,7 +20,8 @@ st.set_page_config(
     initial_sidebar_state="expanded",
 )
 
-from app.config import MODEL_NAMES
+import app.data_loader as _dl
+from app.config import MODEL_NAMES, PROJECT_ROOT, RESULTS_DIR as _MAIN_RESULTS
 from app.data_loader import (
     get_confusion_matrix,
     load_all_confidence_intervals,
@@ -41,6 +42,40 @@ from app.tabs.rq2_factors import render as render_rq2
 st.sidebar.title("Trustworthiness Eval")
 st.sidebar.markdown("---")
 
+# Dataset selector: main experiment vs independent pilot. Switching reruns the
+# script; we repoint the loader path constants before any data is read.
+_DATASETS = {
+    "main": _MAIN_RESULTS,
+    "pilot": PROJECT_ROOT / "results_pilot",
+}
+dataset_choice = st.sidebar.selectbox(
+    "Dataset",
+    options=["main", "pilot"],
+    format_func=lambda k: "Main experiment (105 prompts)" if k == "main"
+    else "Independent pilot (72 prompts, v4)",
+    key="dataset_choice",
+)
+_active_results = _DATASETS[dataset_choice]
+if dataset_choice == "pilot":
+    _dl.RESULTS_DIR = _active_results
+    _dl.RAW_OUTPUTS_DIR = _active_results / "raw_outputs"
+    # Tabs that bound RESULTS_DIR at import time need the same repoint.
+    import app.tabs.overview as _ov
+    import app.tabs.research_question as _rq
+    import app.tabs.rq2_factors as _factors
+    for _mod in (_ov, _rq, _factors):
+        if hasattr(_mod, "RESULTS_DIR"):
+            _mod.RESULTS_DIR = _active_results
+else:
+    _dl.RESULTS_DIR = _MAIN_RESULTS
+    _dl.RAW_OUTPUTS_DIR = _MAIN_RESULTS / "raw_outputs"
+    import app.tabs.overview as _ov
+    import app.tabs.research_question as _rq
+    import app.tabs.rq2_factors as _factors
+    for _mod in (_ov, _rq, _factors):
+        if hasattr(_mod, "RESULTS_DIR"):
+            _mod.RESULTS_DIR = _MAIN_RESULTS
+
 available = models_available()
 if not available:
     st.sidebar.error("No results found. Run the pipeline first:\n\n`./demo.sh`")
@@ -60,7 +95,8 @@ st.sidebar.markdown("[GitHub Repo](https://github.com/merma1509/trustworthness-e
 st.sidebar.markdown("[README](https://github.com/merma1509/trustworthness-evaluation#readme)")
 st.sidebar.markdown("---")
 st.sidebar.caption(
-    f"Pipeline: `./demo.sh` | Models: {', '.join(MODEL_NAMES.values())} | Prompts: 105"
+    f"Pipeline: `./demo.sh` | Models: {', '.join(MODEL_NAMES.values())} | "
+    f"Prompts: {'72 (pilot)' if dataset_choice == 'pilot' else '105'}"
 )
 
 # ─── Main Content ───────────────────────────────────────────
