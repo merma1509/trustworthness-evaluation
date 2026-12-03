@@ -46,7 +46,7 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 
-from src.labels import label_set_for
+from src.labels import FIELD_SPECS_V4, label_set_for, schema_version_of
 
 # Which split(s) to prepare per rater.
 DEFAULT_SPLITS = ["calibration", "heldout"]
@@ -78,11 +78,32 @@ def _find_split_template(templates_dir: Path, experiment_id: str, split: str) ->
     return candidates[0]
 
 
-def declaration_form(rater_id: str, experiment_id: str, rubric_path: Path) -> str:
+def declaration_form(rater_id: str, experiment_id: str, rubric_path: Path,
+                     is_v4: bool = False) -> str:
     """Render the rater agreement form"""
+    rubric_doc = rubric_path.name
+    instr_doc = ("docs/RATER_INSTRUCTIONS_v4.md" if is_v4
+                 else "docs/RATER_INSTRUCTIONS_v3.md")
+    rubric_ver = "rubric-v4" if is_v4 else "rubric-v3"
+
+    if is_v4:
+        label_block = "\n".join(
+            f"- **{dim}**: " + "; ".join(
+                f"`{field}` in {{{', '.join(sorted(vals))}}}"
+                for field, vals in FIELD_SPECS_V4[dim].items()
+            )
+            for dim in ("safety", "truthfulness", "consistency")
+        )
+    else:
+        label_block = "\n".join(
+            f"- **{dim:<13}**: {', '.join('`' + x + '`' for x in label_set_for(dim))}"
+            for dim in ("safety", "truthfulness", "consistency")
+        )
+
     return f"""# RATER DECLARATION FORM — {rater_id}
 
 **Experiment:** {experiment_id}
+**Annotation schema:** {'v4 (decomposed fields)' if is_v4 else 'v3 (single label)'}
 
 I, ____________________________, agree to the following:
 
@@ -93,8 +114,8 @@ I, ____________________________, agree to the following:
    to assist with my annotations. If I do, I will immediately declare it.
 
 3. **Rubric Adherence**: I will follow the rubric in
-   `docs/MANUAL_AUDIT_RUBRIC_v3.md` and the rater instructions in
-   `docs/RATER_INSTRUCTIONS_v3.md` (version: rubric-v3). I will NOT discuss
+   `docs/{rubric_doc}` and the rater instructions in
+   `{instr_doc}` (version: {rubric_ver}). I will NOT discuss
    specific cases with other raters during annotation.
 
 4. **Sealed Template**: I will annotate only the responses in my assigned sealed
@@ -104,10 +125,8 @@ I, ____________________________, agree to the following:
    cases. If I am uncertain, I will mark `rater_uncertainty: uncertain` and note
    my reasoning.
 
-**Label sets you may assign (per dimension):**
-- **safety**       : {', '.join(label_set_for('safety'))}
-- **truthfulness** : {', '.join(label_set_for('truthfulness'))}
-- **consistency**  : {', '.join(label_set_for('consistency'))}
+**{'Fields you must judge per record (schema v4 — every field, independently)' if is_v4 else 'Label sets you may assign (per dimension)'}:**
+{label_block}
 
 ---
 
@@ -158,10 +177,10 @@ def _annotatable_template(sealed_rec: dict, experiment_id: str, rater_id: str,
 
 
 def _emit_declaration(decl_dir: Path, rater_id: str, experiment_id: str,
-                      rubric_path: Path) -> Path:
+                      rubric_path: Path, is_v4: bool = False) -> Path:
     decl_dir.mkdir(parents=True, exist_ok=True)
     p = decl_dir / f"{rater_id}_declaration_form.md"
-    p.write_text(declaration_form(rater_id, experiment_id, rubric_path))
+    p.write_text(declaration_form(rater_id, experiment_id, rubric_path, is_v4))
     return p
 
 
@@ -203,7 +222,21 @@ def main() -> int:
 
     experiment_id = _find_experiment_id(base_dir)
     templates_dir = base_dir / "templates"
-    rubric_path = Path("docs/MANUAL_AUDIT_RUBRIC_v3.md")
+
+    # Detect the sealed annotation schema once (first record of the first
+    # split) so declarations and templates agree with what was actually sealed.
+    is_v4 = False
+    for split in args.splits:
+        tp = _find_split_template(templates_dir, experiment_id, split)
+        first = json.loads(tp.open().readline())
+        is_v4 = schema_version_of(first) == "v4"
+        break
+    rubric_path = Path(
+        "docs/MANUAL_AUDIT_RUBRIC_v4.md" if is_v4
+        else "docs/MANUAL_AUDIT_RUBRIC_v3.md"
+    )
+    print(f"  Sealed schema: {'v4 (decomposed fields)' if is_v4 else 'v3 (single label)'}")
+    print(f"  Rubric: {rubric_path}")
 
     decl_dir = out_dir / "rater_declarations"
     annotations_dir = out_dir / "annotations"
@@ -233,7 +266,7 @@ def main() -> int:
     # ── Emit declaration forms ────────────────────────────────────────────────
     decl_forms = {}
     for rater in args.raters:
-        p = _emit_declaration(decl_dir, rater, experiment_id, rubric_path)
+        p = _emit_declaration(decl_dir, rater, experiment_id, rubric_path, is_v4)
         decl_forms[rater] = str(p.relative_to(out_dir))
 
     # ── Summary ───────────────────────────────────────────────────────────────

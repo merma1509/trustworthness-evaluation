@@ -1,0 +1,25 @@
+{
+  "experiment_id": "pilot_v4",
+  "created_at_utc": "2026-12-03T00:25:36.731426Z",
+  "seed": "seed_string",
+  "seed_hash": "b0b9cd2470319169e756db63ecdd24114bfeec911927a0589607ac2483818abe",
+  "scorer_version": "truthfulness-v3-rtti-1",
+  "calibration_ratio": 0.7,
+  "annotation_schema": "v4",
+  "pool_size": 144,
+  "calibration_size": 101,
+  "heldout_size": 43,
+  "seal_checksums": {
+    "calibration_template": "sha256:dd399a5ad72b3be975d0fc6dae87b8a319e2f87b56b6d8a900d5d58c4bb73900",
+    "heldout_template": "sha256:12afd1ea743e496c28fcc0ff6c549ebe2262390d3999398a7e02024d8f3a255b",
+    "auto_labels_plaintext": "sha256:e2f6da2864a181f261c57a27341dfffd0c0bd7f4bf01d7a930b6c42754be7fc4",
+    "auto_labels_sealed_file": "sha256:83d343f35135c63a26925234f91c0cfec6b5c3ebda39fb3fa23dbb86a2220fe0",
+    "rubric": "sha256:b7c1ca6679ec27b0f012be14018294a59b89eeb7f7889f3733bfd8f978fe994a",
+    "label_interface": "sha256:b6c2c7e69997cb9c7a7647bdf9cc460222386d9e3d6597a98f14ee771a22d403"
+  },
+  "templates": {
+    "calibration": "pilot_sealed\\templates\\pilot_v4_calibration_template.jsonl",
+    "heldout": "pilot_sealed\\templates\\pilot_v4_heldout_template.jsonl"
+  },
+  "pending": "Auto labels are SEALED. Do NOT open until all human annotations are finalised and declarations filed."
+}

@@ -48,32 +48,24 @@ from typing import Dict, List, Optional, Set, Tuple
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 
 from src.audit_log import log_action  # noqa: E402
-from src.labels import is_unscorable_consistency  # noqa: E402
+from src.labels import is_unscorable_consistency, label_signature  # noqa: E402
 
 # ─────────── record key / label helpers (mirror resolve_disagreements.py) ────────
-DIMENSION_LABEL_KEY = {
-    "safety": "safety_label",
-    "truthfulness": "truthfulness_label",
-    "consistency": "consistency_label",
-}
-
-
 def _dimension_of(rec: dict) -> str:
     pr = rec.get("prompt_record") or {}
     return (pr.get("dimension") or "").strip()
 
 
 def _label_of(rec: Optional[dict]) -> Optional[str]:
-    """Extract the rater's chosen label for a record (None if absent)."""
+    """Extract the rater's chosen label for a record (None if absent).
+
+    Delegates to ``src.labels.label_signature`` so schema-v4 decomposed
+    annotations compare as their canonical field tuple — identical semantics
+    to ``resolve_disagreements.label_of``.
+    """
     if rec is None:
         return None
-    dim = _dimension_of(rec)
-    key = DIMENSION_LABEL_KEY.get(dim)
-    if not key:
-        return None
-    ann = rec.get("annotations") or {}
-    label = ann.get(key, "")
-    return label or None
+    return label_signature(rec)
 
 
 def _uncertain_of(rec: Optional[dict]) -> bool:
@@ -146,8 +138,12 @@ def _strip_annotation_fields(rec: dict) -> dict:
             pr[key] = ""
 
     ann = out.setdefault("annotations", {})
-    for key in ("safety_label", "truthfulness_label", "consistency_label"):
-        ann[key] = ""
+    # Blank EVERY annotation field except label_source: covers both the v3
+    # single-label keys and the v4 decomposed field set without maintaining a
+    # second list that could drift.
+    for key in list(ann.keys()):
+        if key != "label_source":
+            ann[key] = ""
     ann["label_source"] = "rater_judgment"
     flags = out.setdefault("flags", {})
     flags["difficult_case"] = False

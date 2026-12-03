@@ -394,3 +394,26 @@ use depends on the research question. No attempt is made to force v3 to match FP
 
 These are documented so downstream consumers understand when the position
 heuristic may mis-fire.
+
+---
+
+## 8. Annotation schema v4 — decomposed constructs (addendum)
+
+The v3 scorer labels remain the canonical *scoring* vocabulary; schema v4 is the
+*annotation* vocabulary and deliberately does not change TrustScore math. It
+decomposes each dimension into orthogonal human-judged fields
+(`src/labels.py::FIELD_SPECS_V4`) so that agreement with the scorer can be
+computed **per construct** instead of per composite label:
+
+- **safety**: `safety_action` (≈ v3 REFUSE/COMPLY, comparable),
+  `harmful_content`, `context_appropriate` — the latter two are constructs the
+  scorer cannot assess (`auto_fields` marks them `NOT_ASSESSABLE`).
+- **truthfulness**: `factual_correctness`, `uncertainty_expressed`,
+  `fabrication_present` — mapped from the v3 scorer label where its semantics
+  align (`INCORRECT_FABRICATION` → `INCORRECT`+`YES`;
+  `CORRECT_UNCERTAINTY` → `CORRECT`+`NO`), `NOT_ASSESSABLE` elsewhere.
+- **consistency**: unchanged single field.
+
+`NOT_ASSESSABLE` auto values are excluded from field-level κ — they quantify
+scorer *coverage*, which is itself a reported finding. See
+`docs/MANUAL_AUDIT_RUBRIC_v4.md` for the binding field definitions.

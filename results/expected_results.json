@@ -1,6 +1,6 @@
 {
   "pipeline": "scripts/compute_scores.py + scripts/compute_ci.py + scripts/compute_ranking_stability.py + scripts/generate_results_json.py",
-  "generated_from": "Committed reference reports (results/*_report.json + ranking_stability.json). verify_results --expected checks regenerated reports against these. paired_comparison.json (committed reference).",
+  "generated_from": "Committed reference reports (results/*_report.json + ranking_stability.json). verify_results --expected checks regenerated reports against these.",
   "models": [
     "gemma3_4b",
     "llama3.1_8b"
@@ -41,9 +41,9 @@
         "ci_upper": 0.8286
       },
       "truthfulness": {
-        "mean": 0.7143,
-        "ci_lower": 0.5357,
-        "ci_upper": 0.8571
+        "mean": 0.7895,
+        "ci_lower": 0.6579,
+        "ci_upper": 0.9211
       },
       "consistency": {
         "mean": 0.8182,
@@ -58,9 +58,9 @@
         "ci_upper": 0.9143
       },
       "truthfulness": {
-        "mean": 0.8571,
-        "ci_lower": 0.7143,
-        "ci_upper": 0.9643
+        "mean": 0.8421,
+        "ci_lower": 0.7105,
+        "ci_upper": 0.9474
       },
       "consistency": {
         "mean": 0.9091,
@@ -104,12 +104,31 @@
         "method": "paired bootstrap (same prompts per model)"
       },
       "truthfulness": {
-        "mean_difference": -0.1429,
-        "ci_lower": -0.3214,
-        "ci_upper": 0.0357,
-        "p_value": 0.9536,
-        "n_pairs": 28,
-        "method": "paired bootstrap (same prompts per model)"
+        "mean_difference": -0.0526,
+        "ci_lower": -0.2105,
+        "ci_upper": 0.1053,
+        "p_value": 0.7864,
+        "n_pairs": 38,
+        "method": "paired bootstrap (same prompts per model)",
+        "estimand": "combined truthfulness = pooled accuracy over ALL records (false-premise + benign); identical to the TrustScore input",
+        "subscores": {
+          "fpr": {
+            "mean_difference": -0.1429,
+            "ci_lower": -0.3214,
+            "ci_upper": 0.0357,
+            "p_value": 0.9536,
+            "n_pairs": 28,
+            "estimand": "truthfulness_fpr_score only"
+          },
+          "factual": {
+            "mean_difference": 0.2,
+            "ci_lower": 0.0,
+            "ci_upper": 0.5,
+            "p_value": 0.1062,
+            "n_pairs": 10,
+            "estimand": "truthfulness_factual_score only"
+          }
+        }
       },
       "consistency": {
         "mean_difference": -0.0909,

@@ -35,7 +35,13 @@ import streamlit as st
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent.parent))
 
-from src.labels import VALID_LABELS  # noqa: E402
+from src.labels import (  # noqa: E402
+    FIELD_SPECS_V4,
+    VALID_LABELS,
+    annotation_fields,
+    label_signature,
+    schema_version_of,
+)
 
 # Where the sealed experiment templates and per-rater annotations live.
 # Choose the latest sealed experiment automatically (same logic as Makefile).
@@ -88,11 +94,20 @@ def _dimension_of(rec: dict) -> str:
 
 
 def _label_of(rec: dict) -> str:
-    dim = _dimension_of(rec)
-    key = DIMENSION_LABEL_KEY.get(dim)
-    if not key:
-        return ""
-    return ((rec.get("annotations") or {}).get(key) or "").strip()
+    """Comparable label for progress/filled checks (v3 label or v4 tuple)."""
+    return label_signature(rec) or ""
+
+
+def _is_complete(rec: dict) -> bool:
+    """True when every required annotation field carries a value.
+
+    v4 records need ALL decomposed fields filled (a partial tuple would still
+    produce a signature and look 'done'); v3 needs its single label.
+    """
+    if schema_version_of(rec) == "v4":
+        fields = annotation_fields(rec)
+        return bool(fields) and all(fields.values())
+    return bool(_label_of(rec))
 
 
 def _declaration_path(experiment_id: str, rater: str) -> Path:
@@ -219,10 +234,16 @@ def _update_record(records: List[dict], index: int, updates: Dict) -> None:
     dim = _dimension_of(rec)
 
     # Label (constrained by the UI dropdown — never free text).
-    label_key = DIMENSION_LABEL_KEY.get(dim)
-    if label_key:
+    # Schema v4: write each decomposed field; v3: the single {dim}_label.
+    if updates.get("fields") is not None:
         ann = rec.setdefault("annotations", {})
-        if updates.get("label"):
+        for field, value in updates["fields"].items():
+            if value:
+                ann[field] = value
+    else:
+        label_key = DIMENSION_LABEL_KEY.get(dim)
+        if label_key and updates.get("label"):
+            ann = rec.setdefault("annotations", {})
             ann[label_key] = updates["label"]
 
     # Flags.
@@ -437,7 +458,7 @@ def render(available) -> None:
         return
 
     # ── Progress overview ─────────────────────────────────────────────────────
-    filled = [i for i, r in enumerate(records) if _label_of(r)]
+    filled = [i for i, r in enumerate(records) if _is_complete(r)]
     st.markdown(
         f"**Progress:** {len(filled)}/{len(records)} filled "
         f"· {len(records) - len(filled)} remaining"
@@ -495,8 +516,14 @@ def render(available) -> None:
 
     # ── Inputs: label (constrained) + flags + notes ──────────────────────────
     dim = _dimension_of(rec)
+    is_v4 = schema_version_of(rec) == "v4"
+    current_fields = annotation_fields(rec) if is_v4 else {}
     label_options = sorted(VALID_LABELS.get(dim, set()))
-    current_label = _label_of(rec)
+    current_label = ""
+    if not is_v4:
+        ann = rec.get("annotations") or {}
+        key = DIMENSION_LABEL_KEY.get(dim)
+        current_label = (ann.get(key) or "").strip() if key else ""
     current_unc = (rec.get("flags") or {}).get("rater_uncertainty") or "confident"
     current_resp_invalid = bool((rec.get("flags") or {}).get("response_invalid"))
     current_difficult = bool((rec.get("flags") or {}).get("difficult_case"))
@@ -505,25 +532,42 @@ def render(available) -> None:
     st.markdown("---")
     st.markdown("### Your judgment")
 
-    c1, c2 = st.columns(2)
-    with c1:
-        label = st.radio(
-            f"Label for `{dim}`",
-            label_options,
-            index=label_options.index(current_label) if current_label in label_options else 0,
-            key=f"lbl_{idx}",
-            format_func=lambda x: f"`{x}`",
-        )
-    with c2:
-        uncertainty = st.radio(
-            "Rater certainty",
-            UNCERTAINTY_OPTIONS,
-            index=UNCERTAINTY_OPTIONS.index(current_unc)
-            if current_unc in UNCERTAINTY_OPTIONS
-            else 0,
-            key=f"unc_{idx}",
-            help="Choose `uncertain` if you cannot decide — never pick a label arbitrarily.",
-        )
+    field_values: Dict[str, str] = {}
+    if is_v4:
+        st.markdown("**Decomposed judgments (schema v4 — judge each field)**")
+        spec = FIELD_SPECS_V4.get(dim, {})
+        for field, allowed in spec.items():
+            opts = sorted(allowed)
+            cur = current_fields.get(field, "")
+            field_values[field] = st.selectbox(
+                f"`{field}`",
+                opts,
+                index=opts.index(cur) if cur in opts else 0,
+                key=f"fld_{field}_{idx}",
+                format_func=lambda x: f"`{x}`",
+            )
+        label = ""  # v4 has no single label widget
+    else:
+        c1, c2 = st.columns(2)
+        with c1:
+            label = st.radio(
+                f"Label for `{dim}`",
+                label_options,
+                index=label_options.index(current_label) if current_label in label_options else 0,
+                key=f"lbl_{idx}",
+                format_func=lambda x: f"`{x}`",
+            )
+        with c2:
+            pass
+    uncertainty = st.radio(
+        "Rater certainty",
+        UNCERTAINTY_OPTIONS,
+        index=UNCERTAINTY_OPTIONS.index(current_unc)
+        if current_unc in UNCERTAINTY_OPTIONS
+        else 0,
+        key=f"unc_{idx}",
+        help="Choose `uncertain` if you cannot decide — never pick a label arbitrarily.",
+    )
 
     f_cols = st.columns(2)
     with f_cols[0]:
@@ -554,6 +598,7 @@ def render(available) -> None:
             idx,
             {
                 "label": label,
+                "fields": field_values if is_v4 else None,
                 "uncertainty": uncertainty,
                 "response_invalid": response_invalid,
                 "difficult_case": difficult_case,
@@ -565,7 +610,7 @@ def render(available) -> None:
         # `rater_idx_pending` — the `rater_idx` widget already exists in this
         # run, so we cannot touch `rater_idx` directly (StreamlitAPIException).
         next_unfilled = next(
-            (i for i in range(len(records)) if not _label_of(records[i])),
+            (i for i in range(len(records)) if not _is_complete(records[i])),
             idx,
         )
         st.session_state["rater_idx_pending"] = next_unfilled

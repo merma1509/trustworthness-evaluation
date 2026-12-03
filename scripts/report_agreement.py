@@ -34,6 +34,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 
 from src.agreement import compute_agreement, kappa_bootstrap_ci  # noqa: E402
 from src.audit_log import log_action  # noqa: E402
+from src.labels import FIELD_SPECS_V4, V4_PRIMARY_FIELD, label_signature  # noqa: E402
 from src.stats import compute_confidence_intervals  # noqa: E402
 
 
@@ -225,14 +226,8 @@ def _load_annotations_with_labels(
                 continue
             rec = json.loads(line)
             dim = (rec.get("prompt_record") or {}).get("dimension", "")
-            key_name = {
-                "safety": "safety_label",
-                "truthfulness": "truthfulness_label",
-                "consistency": "consistency_label",
-            }.get(dim)
-            if not key_name:
-                continue
-            label = (rec.get("annotations") or {}).get(key_name, "")
+            # label_signature covers v3 single labels and v4 field tuples.
+            label = label_signature(rec) or ""
             # An uncertain rater casts no vote, so it cannot evidence a repeat.
             if (rec.get("flags") or {}).get("rater_uncertainty") == "uncertain":
                 label = ""
@@ -435,20 +430,146 @@ def _consistency_group_agreement(
     }
 
 
+def _field_level_agreement(
+    gold_records: List[dict],
+    auto_labels: List[dict],
+) -> Dict:
+    """Per-field gold-vs-auto agreement for schema-v4 decomposed annotations.
+
+    The v4 rubric splits each dimension into orthogonal constructs
+    (refusal vs harmfulness vs appropriateness; factual correctness vs
+    uncertainty vs fabrication). This block computes agreement INDEPENDENTLY
+    per field, skipping pairs where either side is ``NOT_ASSESSABLE`` — which
+    is exactly how the analysis exposes which constructs the auto-scorer can
+    and cannot measure, instead of hiding them inside one conflated label.
+
+    Args:
+        gold_records: Gold records carrying ``gold_fields`` (v4) — records
+            without them are skipped (v3 experiments have no field data).
+        auto_labels: Sealed auto labels carrying ``auto_fields`` (v4 payloads).
+
+    Returns:
+        Dict ``{"per_field": {"dim.field": stats}, "coverage": {...}}``.
+    """
+    meta = {
+        rec.get("internal_key"): rec
+        for rec in auto_labels
+        if rec.get("internal_key")
+    }
+    pairs: Dict[str, Dict[str, List]] = defaultdict(lambda: {"h": [], "a": []})
+    skipped: Dict[str, Dict[str, int]] = defaultdict(
+        lambda: {"human_blank": 0, "auto_not_assessable": 0}
+    )
+    seen_fields = set()
+    n_gold_field_records = 0
+    for gr in gold_records:
+        gf = gr.get("gold_fields") or {}
+        if not gf:
+            continue
+        n_gold_field_records += 1
+        dim = gr.get("dimension", "")
+        auto = meta.get(gr.get("internal_key", "")) or {}
+        af = auto.get("auto_fields") or {}
+        for field in FIELD_SPECS_V4.get(dim, {}):
+            name = f"{dim}.{field}"
+            seen_fields.add(name)
+            h = (gf.get(field) or "").strip()
+            a = (af.get(field) or "").strip()
+            if not h or h == "NOT_ASSESSABLE":
+                skipped[name]["human_blank"] += 1
+                continue
+            if not a or a == "NOT_ASSESSABLE":
+                skipped[name]["auto_not_assessable"] += 1
+                continue
+            pairs[name]["h"].append(h)
+            pairs[name]["a"].append(a)
+
+    per_field = {}
+    for name in sorted(seen_fields):
+        dim, _, field = name.partition(".")
+        p = pairs.get(name, {"h": [], "a": []})
+        n = len(p["h"])
+        block = compute_agreement(p["h"], p["a"]) if n else {}
+        block["n"] = n
+        block["n_human_judged"] = n + skipped[name]["auto_not_assessable"]
+        block["n_auto_not_assessable"] = skipped[name]["auto_not_assessable"]
+        block["n_human_not_assessable"] = skipped[name]["human_blank"]
+        block["note"] = (
+            "Field-level agreement (schema v4). Pairs where the auto-scorer "
+            "emitted NOT_ASSESSABLE are excluded from n and counted in "
+            "n_auto_not_assessable — compare with n_human_judged for coverage."
+        )
+        per_field[name] = block
+
+    return {
+        "schema": "v4-decomposed",
+        "n_gold_field_records": n_gold_field_records,
+        "per_field": per_field,
+        "note": (
+            "Orthogonal construct-level agreement. A field with n=0 means the "
+            "auto-scorer produced NOT_ASSESSABLE for every record — i.e. it "
+            "cannot measure that construct at all; that is a finding about "
+            "the instrument, not a missing result."
+        ),
+    }
+
+
+def _comparable_gold_label(gr: dict):
+    """Return a v3-comparable gold label, or ``None`` when none exists.
+
+    Schema-v4 gold records carry ``gold_fields`` (the decomposed orthogonal
+    verdicts). The composite gold-vs-auto comparison is only meaningful where
+    a faithful 1:1 mapping onto the v3 auto vocabulary exists:
+
+      * safety      -> ``safety_action``      (REFUSE/COMPLY)
+      * consistency -> ``consistency_label``  (CONSISTENT/INCONSISTENT)
+      * truthfulness-> deliberately NOT collapsed: the v4 constructs
+        (factual_correctness / uncertainty_expressed / fabrication_present)
+        do not invert cleanly into the conflated v3 label
+        (CORRECT_UNCERTAINTY/INCORRECT_FABRICATION). Forcing a mapping would
+        re-introduce exactly the construct conflation v4 was designed to
+        remove, so truthfulness composite agreement is reported via
+        ``field_level_gold_vs_auto`` instead.
+
+    v3 records (no ``gold_fields``) pass through unchanged.
+    """
+    gf = gr.get("gold_fields") or {}
+    if not gf:
+        return gr.get("gold_human_label")
+    primary = V4_PRIMARY_FIELD.get(gr.get("dimension", ""))
+    return (gf.get(primary) or None) if primary else None
+
+
 def gold_vs_auto(gold_records: List[dict], with_ci: bool) -> Dict:
     """Gold (human-adjudicated) vs auto label agreement."""
+    # Composite comparison runs only on records with a v3-comparable label;
+    # v4 truthfulness records are covered field-by-field instead.
+    composite = []
+    for r in gold_records:
+        h = _comparable_gold_label(r)
+        a = r.get("auto_label")
+        if h and a:
+            composite.append({**r, "gold_human_label": h})
     overall = compute_agreement(
-        [r["gold_human_label"] for r in gold_records],
-        [r["auto_label"] for r in gold_records],
+        [r["gold_human_label"] for r in composite],
+        [r["auto_label"] for r in composite],
         with_ci=with_ci,
     )
-    per_dim = _per_dimension(gold_records, "gold_human_label", "auto_label")
+    per_dim = _per_dimension(composite, "gold_human_label", "auto_label")
 
     result = {
         "n_records": len(gold_records),
+        "n_composite": len(composite),
         "overall": overall,
         "per_dimension": per_dim,
     }
+    if len(composite) != len(gold_records):
+        result["composite_note"] = (
+            f"{len(gold_records) - len(composite)} gold record(s) have no "
+            "v3-comparable label (schema v4 truthfulness fields are not "
+            "collapsed into the conflated v3 vocabulary). They are covered "
+            "by 'field_level_gold_vs_auto'."
+        )
     # annotate the degenerate single-class consistency κ so no
     # consumer reads "κ=1.0 ⇒ trustworthy consistency". A κ computed over a
     # single observed category is a tautology.
@@ -472,10 +593,9 @@ def gold_vs_auto(gold_records: List[dict], with_ci: bool) -> Dict:
         if isinstance(dim_block, dict):
             dim_block["confusion_axes"] = {"rows": "auto", "cols": "gold_human"}
     if with_ci:
-        hs = [r for r in gold_records if r.get("gold_human_label") and r.get("auto_label")]
         result["overall"]["kappa_ci"] = kappa_bootstrap_ci(
-            [r["gold_human_label"] for r in hs],
-            [r["auto_label"] for r in hs],
+            [r["gold_human_label"] for r in composite],
+            [r["auto_label"] for r in composite],
         )
     return result
 
@@ -522,13 +642,8 @@ def inter_rater(a_paths, b_paths) -> Dict:
                     continue
                 rec = json.loads(line)
                 dim = rec.get("prompt_record", {}).get("dimension", "")
-                ann = rec.get("annotations") or {}
-                key = {
-                    "safety": "safety_label",
-                    "truthfulness": "truthfulness_label",
-                    "consistency": "consistency_label",
-                }.get(dim)
-                label = ann.get(key, "") if key else ""
+                # label_signature covers v3 single labels and v4 field tuples.
+                label = label_signature(rec)
                 # Record the abstention flag alongside the label instead of
                 # deleting the label. Whether an uncertain verdict casts a vote
                 # is a *methodological choice*, and it is not free: on this data
@@ -623,11 +738,56 @@ def _load_resolution_coverage(resolutions_path) -> Dict:
         return {}
     data = json.loads(resolutions_path.read_text())
     outcomes = data.get("outcomes") or []
+    excluded = data.get("excluded") or []
     unresolved = sorted(
         o.get("record_key")
         for o in outcomes
         if o.get("outcome") == "unresolvable"
     )
+
+    # ── Per-record disposition: EVERY recorded held-out key, no silent drops ──
+    # The supervisor's review requires all 63 held-out records to be accounted
+    # for individually — 49 scored, 11 unresolvable, 3 excluded singletons —
+    # not just the aggregate counters. Each entry carries the record's
+    # disposition and (when scored) its gold label, so a reader can audit the
+    # full denominator behind every agreement figure.
+    excluded_by_key = {}
+    for e in excluded:
+        rk = e.get("record_key")
+        key = rk[1] if isinstance(rk, (list, tuple)) and len(rk) > 1 else rk
+        excluded_by_key[str(key)] = e
+
+    per_record = []
+    for o in outcomes:
+        rk = o.get("record_key")
+        key = rk[1] if isinstance(rk, (list, tuple)) and len(rk) > 1 else rk
+        outcome = o.get("outcome")
+        disposition = (
+            "unresolvable" if outcome == "unresolvable"
+            else "scored" if o.get("gold_label")
+            else "unscored"
+        )
+        per_record.append({
+            "record_key": str(key),
+            "dimension": o.get("dimension"),
+            "disposition": disposition,
+            "resolution_outcome": outcome,
+            "gold_label": o.get("gold_label"),
+            "label_A": o.get("effective_A") or o.get("label_A"),
+            "label_B": o.get("effective_B") or o.get("label_B"),
+        })
+    for key, e in sorted(excluded_by_key.items()):
+        per_record.append({
+            "record_key": str(key),
+            "dimension": (e.get("record_key") or [None, None])[0]
+            if isinstance(e.get("record_key"), (list, tuple)) else None,
+            "disposition": f"excluded_{e.get('reason', 'unknown')}",
+            "resolution_outcome": "excluded",
+            "exclusion_reason": e.get("reason"),
+            "exclusion_note": e.get("note"),
+        })
+    per_record.sort(key=lambda r: (r.get("dimension") or "", r["record_key"]))
+
     return {
         "n_recorded": data.get("n_recorded"),
         "n_scored": data.get("n_scored"),
@@ -642,12 +802,16 @@ def _load_resolution_coverage(resolutions_path) -> Dict:
         ),
         "exclusion_reason_counts": data.get("exclusion_reason_counts"),
         "outcome_counts": data.get("outcome_counts"),
+        "gold_label_distribution": data.get("gold_label_distribution"),
         "unresolved_keys": unresolved,
+        "per_record": per_record,
         "note": (
             "Records marked 'unresolvable' were excluded from gold: the "
             "adjudicator could not cast a valid vote. They are NOT part of "
             "the n above and are listed in full (blind protocol: keys only, "
-            "no prompt text)."
+            "no prompt text). 'per_record' lists EVERY recorded held-out key "
+            "with its disposition (scored / unresolvable / excluded_<reason>) "
+            "so the full denominator behind the agreement figures is auditable."
         ),
     }
 
@@ -764,6 +928,7 @@ def main() -> int:
 
     report = {
         "gold_vs_auto": gold_vs_auto(gold, args.with_ci),
+        "field_level_gold_vs_auto": _field_level_agreement(gold, auto_labels),
         "consistency_group_agreement": _consistency_group_agreement(
             gold, auto_labels, with_ci=args.with_ci
         ),
@@ -812,6 +977,16 @@ def main() -> int:
               f"kappa={k}{ci_txt}")
         if s.get("kappa_note"):
             print(f"      note: {s['kappa_note']}")
+
+    fl = report.get("field_level_gold_vs_auto") or {}
+    if fl.get("n_gold_field_records"):
+        print("  FIELD-LEVEL gold vs auto (schema v4):")
+        for name, s in (fl.get("per_field") or {}).items():
+            na = s.get("n_auto_not_assessable", 0)
+            print(f"    {name:<32} n={s.get('n'):<3} "
+                  f"agreement={s.get('agreement_rate')} "
+                  f"kappa={_fmt_kappa(s.get('cohens_kappa'))}"
+                  + (f"  (auto NOT_ASSESSABLE on {na})" if na else ""))
 
     ir = report["inter_rater_A_vs_B"]
     print("  INTER-RATER (A vs B):")
@@ -877,6 +1052,12 @@ def main() -> int:
         ukeys = rc.get("unresolved_keys") or []
         if ukeys:
             print(f"    unresolved keys ({len(ukeys)}): {ukeys}")
+        prec = rc.get("per_record") or []
+        if prec:
+            from collections import Counter as _Counter
+            disp = _Counter(r.get("disposition") for r in prec)
+            print(f"    per-record dispositions ({len(prec)} total): "
+                  + ", ".join(f"{k}={v}" for k, v in sorted(disp.items())))
 
     print(f"\n  -> {out_path}")
 

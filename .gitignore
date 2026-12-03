@@ -86,3 +86,4 @@ AUDIT_REVIEW.md
 # they are reproducible artifacts, not sources — do not commit.
 experiment/reports/design_diagnosis.json
 docs/report.md
+dashboard.log

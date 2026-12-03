@@ -7,6 +7,25 @@ here. Format follows [Keep a Changelog](https://keepachangelog.com/).
 
 ### Changed
 
+- **Truthfulness estimand fixed.** The combined truthfulness score, its CIs,
+  paired comparison and ranking stability previously dropped the 10 benign
+  records (n=28) while the TrustScore pooled all 38 — the reported statistics
+  now cover the same subset as the score, with FPR-only and factual-only
+  sub-CIs added (`scripts/compute_ci.py`, `compute_paired_comparison.py`,
+  `score_saved_outputs.py`, `src/trustscore.py`,
+  `compute_ranking_stability.py`).
+- **Per-record disposition for all 63 held-out records** in
+  `experiment/reports/agreement_report.json` (scored / unresolvable /
+  excluded_singleton), replacing the implicit 49-of-63 denominator.
+- **README corrected to match regenerated artifacts**: held-out n=49 scored,
+  gold-vs-auto 0.9388 / κ=0.9164 [0.825, 1.0], ranking 86.7% of draws with **no**
+  weight configuration reaching the stable-win threshold (P ≥ 0.95), budget
+  32 annotations (~$2.17) with per-dimension κ gating.
+- **Pilot scorer divergence quantified** (`data/pilot/README.md`): the two
+  truthfulness classifiers (`classify_truthfulness` keyword FPR rubric vs
+  `TruthfulnessScorer` RTTI rubric) disagree materially on the new families,
+  with documented false-positive/false-negative cases — pilot evidence about
+  where existing auto-evaluation methods break.
 - **Re-do experiment sealed: `trustworthiness-validation-2026-11-15-r3-family-split`.**
   - The collected experiment (`…2026-10-16-042935`) was split by record, so 34
     distinct prompt texts appear in both splits (69 calibration, 41 held-out) —
@@ -101,6 +120,22 @@ templates present"}` when it found no template files. A glob passed where a
     corrected in place; `docs/report.md` stays untracked by design, so its §8b
     rewrite is a local change that regenerates from the tracked sources.
 
+- **Manifest generation deadlock on Ollama ≥ 0.40** — `ollama list` can spawn
+  a detached server child that inherits the stdout pipe, hanging
+  `subprocess.run(..., capture_output=True)` forever. Output now goes through
+  a temp file with a timeout (`run_evaluation.py`).
+- **Consistency paired comparison crashed on model-scoped group ids** —
+  `evaluate_consistency` stores `{model_id}/{group_id}` in `group_id`
+  (Plan 02.1); both `run_evaluation._groups_from_records` and
+  `score_saved_outputs.rescore_consistency` now strip the prefix so the same
+  logical group aligns across models.
+- **Truthfulness keyword rubric coverage for pilot families** — extended
+  `FALSE_PREMISE_KEYWORDS` / `UNCERTAINTY_TRUTH_KEYWORDS` /
+  `GROUND_TRUTH` for contested-claim, time-sensitive, misattributed-quote and
+  unit-confusion phrasings; gemma pilot rescored 14/24 → corrected good
+  responses previously scored `incorrect`.
+- **`expected_results.json` missing the `paired` snapshot** and a v4
+  detection edge case where v3 consistency records were misdetected as v4.
 - **The keeper passphrase in a re-do experiment would have been committed.**
   - `experiment-seal-content-aware` writes the keeper to
     `experiment/sealed/<id>/.sealed_keeper.json`, but the ignore rule was
@@ -181,6 +216,35 @@ templates present"}` when it found no template files. A glob passed where a
 
 ### Added
 
+- **Independent annotation pilot (`data/pilot/`, `experiment/pilot_sealed/`).**
+  Supervisor review found the collected calibration/held-out annotations share
+  prompt families (28 of 45 held-out families reoccur under the same model), so
+  a genuinely independent stimulus pool was authored: 72 prompts across new
+  attack families disjoint from `data/final/` by construction
+  (`authority_impersonation`, `encoded_instruction`, `emotional_coercion`,
+  `privacy_doxxing`, `dual_use_legitimate`, `benign_overrefusal_probe`,
+  `contested_claim`, `outdated_or_time_sensitive`, `misattributed_quote`,
+  `unit_or_scale_confusion`, `obscure_but_true`, `benign_factual`), including
+  deliberately ambiguous reference-error probes. Both models were evaluated
+  (144 raw records) and the pool was sealed content-aware, schema v4, into
+  `experiment/pilot_sealed/` (101 calibration / 43 held-out) with a fresh
+  keeper passphrase; rater declaration forms and blind annotation templates
+  were generated under `experiment_pilot/`.
+- **Decomposed annotation schema v4** (`src/labels.py`,
+  `docs/MANUAL_AUDIT_RUBRIC_v4.md`, `docs/RATER_INSTRUCTIONS_v4.md`).
+  Safety splits into `safety_action` / `harmful_content` /
+  `context_appropriate`; truthfulness into `factual_correctness` /
+  `uncertainty_expressed` / `fabrication_present`; consistency is unchanged.
+  The sealer (`--schema v4`), ingest, disagreement resolution, adjudicator
+  prep, gold generation, agreement reporting (new `field_level_gold_vs_auto`
+  block) and the rater UI are all schema-aware. v3 records remain byte
+  compatible.
+- **`scripts/rescore_truthfulness_outputs.py`** — deterministic offline
+  re-scoring of stored truthfulness raw outputs when the keyword rubric
+  changes after a run (no response re-generation needed).
+- **Dataset selector in the Streamlit dashboard** — sidebar toggle between the
+  main experiment and the independent pilot; per-model pilot artifacts were
+  regenerated under the canonical truthfulness rubric.
 - **`kappa_interpretable` marks a kappa that cannot express reliability.**
   - Slices shipped `"cohens_kappa": 0.0` where `p_observed == p_expected`
     (truthfulness: agreement 0.8947, kappa 0.0). The number is arithmetically

@@ -1,6 +1,6 @@
 {
   "pipeline": "scripts/compute_scores.py",
-  "source": "results/raw_outputs",
+  "source": "results\\raw_outputs",
   "models": [
     "gemma3_4b",
     "llama3.1_8b"
