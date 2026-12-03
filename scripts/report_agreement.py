@@ -225,7 +225,6 @@ def _load_annotations_with_labels(
             if not line.strip():
                 continue
             rec = json.loads(line)
-            dim = (rec.get("prompt_record") or {}).get("dimension", "")
             # label_signature covers v3 single labels and v4 field tuples.
             label = label_signature(rec) or ""
             # An uncertain rater casts no vote, so it cannot evidence a repeat.

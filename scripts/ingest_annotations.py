@@ -36,7 +36,6 @@ from src.audit_log import log_action
 from src.labels import (
     FIELD_SPECS_V4,
     annotation_fields,
-    dimension_of_record,
     is_unscorable_consistency,
     is_valid_field_value,
     is_valid_label,
@@ -73,7 +72,6 @@ def validate_annotation_record(rec: dict) -> Dict:
     A blank label WITHOUT the uncertain flag is a genuine omission and is invalid.
     """
     dim = _dimension_of(rec)
-    ann = rec.get("annotations") or {}
     flags = rec.get("flags") or {}
 
     # Determine the label actually used for this dimension. For schema v4

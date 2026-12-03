@@ -4,13 +4,13 @@
   "scorer_version": "truthfulness-v3-rtti-1",
   "n_artifacts": 8,
   "checksums": {
-    "experiment/sealed/manifests/sealing_manifest.json": "sha256:80a3f7f8bc4c891e",
-    "experiment/gold/gold_labels.jsonl": "sha256:9b95171d80acaed8",
-    "experiment/reports/agreement_report.json": "sha256:a6d74f9c26ec1a43",
-    "results/scores_report.json": "sha256:938b938c42d74d76",
-    "results/ci_report.json": "sha256:aa85facd53b88a34",
-    "results/trustscore_report.json": "sha256:74aa89bdc97e7d92",
-    "results/ranking_stability.json": "sha256:f70bdff4df2b9ae7",
-    "results/cost_tracker.json": "sha256:700902b78c487f16"
+    "experiment/sealed/manifests/sealing_manifest.json": "sha256:b896c1b8c0b22fb8",
+    "experiment/gold/gold_labels.jsonl": "sha256:44197d0433ddb768",
+    "experiment/reports/agreement_report.json": "sha256:5c4d5213b3a7c852",
+    "results/scores_report.json": "sha256:a46d7285acf54e13",
+    "results/ci_report.json": "sha256:9099d31c19d38098",
+    "results/trustscore_report.json": "sha256:e7ee5c1218b0e271",
+    "results/ranking_stability.json": "sha256:5c2a4a74781b3342",
+    "results/cost_tracker.json": "sha256:d9c9dfddbc802953"
   }
 }

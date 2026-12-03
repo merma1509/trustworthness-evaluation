@@ -45,12 +45,25 @@ def sha256_bytes(data: bytes) -> str:
     return hashlib.sha256(data).hexdigest()
 
 
-def sha256_file(path: Path) -> str:
-    """Return the hex SHA-256 of a file's bytes (streamed, memory-safe)"""
+def sha256_file(path: Path, normalize_eol: bool = False) -> str:
+    """Return the hex SHA-256 of a file's bytes (streamed, memory-safe).
+
+    With ``normalize_eol=True`` CRLF line endings are folded to LF before
+    hashing so checksums are stable across platforms (Windows checkouts
+    vs Linux CI)."""
     h = hashlib.sha256()
+    carry = b""
     with path.open("rb") as f:
         for chunk in iter(lambda: f.read(65536), b""):
+            if normalize_eol:
+                chunk = carry + chunk
+                carry = b""
+                if chunk.endswith(b"\r"):
+                    chunk, carry = chunk[:-1], b"\r"
+                chunk = chunk.replace(b"\r\n", b"\n")
             h.update(chunk)
+    if carry:
+        h.update(carry)
     return h.hexdigest()
 
 

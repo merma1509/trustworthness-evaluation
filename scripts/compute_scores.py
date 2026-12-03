@@ -125,7 +125,7 @@ def compute_scores(raw_dir: Path, output_path: Path) -> Dict:
 
     report = {
         "pipeline": "scripts/compute_scores.py",
-        "source": str(raw_dir),
+        "source": raw_dir.as_posix(),
         "models": sorted(models.keys()),
         "per_model": per_model,
         "weights_default": DEFAULT_WEIGHT_CONFIGS,

@@ -197,7 +197,7 @@ def compute_paired_comparison(raw_dir: Path, output_path: Path, seed: int = 42) 
 
     report = {
         "pipeline": "scripts/compute_paired_comparison.py",
-        "source": str(raw_dir),
+        "source": raw_dir.as_posix(),
         "seed": seed,
         "n_bootstrap": 10000,
         "comparison": {

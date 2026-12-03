@@ -50,6 +50,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 from src.audit_log import log_action  # noqa: E402
 from src.labels import is_unscorable_consistency, label_signature  # noqa: E402
 
+
 # ─────────── record key / label helpers (mirror resolve_disagreements.py) ────────
 def _dimension_of(rec: dict) -> str:
     pr = rec.get("prompt_record") or {}

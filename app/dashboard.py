@@ -21,7 +21,8 @@ st.set_page_config(
 )
 
 import app.data_loader as _dl
-from app.config import MODEL_NAMES, PROJECT_ROOT, RESULTS_DIR as _MAIN_RESULTS
+from app.config import MODEL_NAMES, PROJECT_ROOT
+from app.config import RESULTS_DIR as _MAIN_RESULTS
 from app.data_loader import (
     get_confusion_matrix,
     load_all_confidence_intervals,
