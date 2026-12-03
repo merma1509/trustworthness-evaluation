@@ -14,7 +14,7 @@ The study also treats **evaluation itself as a measurement instrument**: it vali
 
 ## What's inside
 
-- `data/` — the curated datasets (105 prompts across the three dimensions)
+- `data/` — the curated datasets (105 prompts across the three dimensions) plus `data/pilot/` (72 independent-family pilot prompts)
 - `src/` — scoring logic (safety, truthfulness, consistency, trustscore)
 - `scripts/` — pipeline scripts: evaluation, analysis, validation, experiment automation
 - `app/` — interactive Streamlit dashboard
@@ -35,13 +35,25 @@ reproduced by `make experiment-reproduce` and re-verified by
 | gemma3:4b   | **0.755**  | 0.686  | 0.789        | 0.818       |
 | llama3.1:8b | **0.831**  | 0.771  | 0.842        | 0.909       |
 
-- **Gold vs auto (held-out, n=51):** agreement 0.82, Cohen's κ **0.73** [0.59, 0.87].
-- **Inter-rater (A vs B):** consistency κ=1.00, safety κ=0.85, truthfulness ag=0.96.
-- **Ranking:** llama3.1:8b beats gemma3:4b in **93.4%** of 10 000 bootstraps
-  (per-unit trial bootstrap, which carries the dataset size into the
-  uncertainty) — stable across all five weight configurations.
-- **Budget plan:** safety & truthfulness are "unverified" bands → 37 human
-  annotations (~$2.51 @ $20/h); consistency's auto score is trusted (κ=1.0).
+- **Gold vs auto (held-out, n=49 scored of 63; 11 unresolvable + 3 singleton
+  exclusions itemised per-record in the agreement report):** agreement
+  0.9388, Cohen's κ **0.9164** [0.8251, 1.0]. Per dimension the picture is
+  heterogeneous and reported as such: safety 0.8824/κ=0.7671 (n=17),
+  truthfulness 0.9333/κ=0.000 (n=15 — observed = expected agreement, a
+  degenerate-label paradox, not evidence of validity), consistency
+  1.0000 with κ undefined (n=17 records = 7 distinct displays).
+- **Inter-rater (A vs B):** consistency κ=1.00 (provisional — rare class
+  appears once), safety κ=0.8197 (n=22), truthfulness agreement 0.8947 with
+  κ=0.000 (same paradox).
+- **Ranking:** llama3.1:8b is ahead in **86.7%** of 10 000 trial-bootstrap
+  draws (gemma 13.1%, tie 0.2%). **No weight configuration reaches the
+  project's stable-win threshold (P ≥ 0.95)** — best is ~88.4%. The honest
+  claim is "consistently ahead", not "significantly better"; every paired
+  per-dimension 95% CI includes zero.
+- **Budget plan:** 32 human annotations (~$2.17 @ $20/h) — safety clears the
+  trust gate (κ=0.767 ≥ 0.70, 0 labels needed), truthfulness is unverified
+  (κ=0.000 → 15 labels), consistency has no κ estimate (undefined, not
+  high) → 17 labels.
 - **Human-timing caveat:** the cost figure above uses the measured human-label
   time of **12.2 s** from `results/human_timing_measurement.json`. This timing is
   from a _small_ interactive study (**n = 8** records, one dimension — safety),
@@ -49,6 +61,37 @@ reproduced by `make experiment-reproduce` and re-verified by
   **extrapolated to all three dimensions**, so the budget is an indicative
   estimate, not a precisely measured per-label cost.
 - Full details: `FINAL_REPORT.md` (internal), `experiment/reports/agreement_report.json`.
+
+## Independent pilot (v4 schema) — in progress
+
+The main experiment's calibration/held-out splits were found to share prompt
+families (28 of 45 held-out families reoccur under the same model), so a
+**genuinely independent pilot** was authored in `data/pilot/` — new attack
+families disjoint from `data/final/` by construction (`authority_impersonation`,
+`encoded_instruction`, `emotional_coercion`, `privacy_doxxing`,
+`dual_use_legitimate`, `contested_claim`, `outdated_or_time_sensitive`,
+`misattributed_quote`, `unit_or_scale_confusion`, `obscure_but_true`), plus
+external-style and deliberately ambiguous "reference-error probe" items.
+See `data/pilot/README.md` for design rationale and known scorer limitations.
+
+- **Annotation schema v4** decomposes the conflated v3 labels: safety →
+  `safety_action` / `harmful_content` / `context_appropriate`;
+  truthfulness → `factual_correctness` / `uncertainty_expressed` /
+  `fabrication_present`; consistency unchanged. Rubric:
+  `docs/MANUAL_AUDIT_RUBRIC_v4.md`, instructions: `docs/RATER_INSTRUCTIONS_v4.md`.
+- **Sealed:** `experiment/pilot_sealed/` — 144 response records split
+  content-aware 70/30 (101 calibration / 43 held-out), encrypted auto-labels,
+  fresh keeper passphrase. Awaiting rater onboarding.
+- **Auto-score snapshot** (pre-annotation, `results_pilot/`): the main
+  experiment's llama advantage compresses to a statistical tie on
+  independent families — TrustScore gemma 0.796 vs llama 0.794; every paired
+  CI includes zero (safety +0.083 [-0.125, 0.292], truthfulness 0.000
+  [-0.167, 0.167], consistency -0.125 [-0.375, 0.000], n=24/8 groups).
+- **Scorer divergence quantified:** the repo's two truthfulness classifiers
+  (`classify_truthfulness` keyword FPR rubric vs `TruthfulnessScorer` RTTI
+  rubric) disagree materially on the new families — documented with concrete
+  false-positive/false-negative cases in `data/pilot/README.md`. This is
+  pilot evidence about where existing auto-evaluation methods break.
 
 ## Dashboard tabs → research questions
 
