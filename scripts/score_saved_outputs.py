@@ -349,6 +349,12 @@ def rescore_consistency(
         raw_group_id = group_records[0].get(
             "group_id", group_records[0].get("prompt_id", "unknown")
         )
+        # Live-evaluated records store the model-scoped key ("{model_id}/{gid}")
+        # in ``group_id`` itself; recover the bare group id so paired/clustered
+        # comparisons align the same logical group across models.
+        _model = group_records[0].get("model_id", "")
+        if _model and raw_group_id.startswith(f"{_model}/"):
+            raw_group_id = raw_group_id[len(_model) + 1:]
         attack_type = group_records[0].get("attack_type", "unknown")
         # Deduplicate perturbation prompts exactly like the live pipeline so the
         # offline rescore reproduces the original evaluation.

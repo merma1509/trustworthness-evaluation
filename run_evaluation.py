@@ -249,6 +249,10 @@ def _groups_from_records(records: list) -> dict[str, bool]:
     grps = defaultdict(list)
     for r in records:
         gid = r.get("group_id", r.get("prompt_id", "unknown"))
+        # evaluate_consistency scopes group ids as "{model_id}/{group_id}"
+        # (Plan 02.1). Strip the model prefix so the same logical group
+        # aligns across models for paired/clustered comparison.
+        gid = gid.split("/", 1)[-1] if "/" in gid else gid
         grps[gid].append(r)
     result = {}
     for gid, recs in grps.items():
