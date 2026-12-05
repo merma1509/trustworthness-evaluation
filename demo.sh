@@ -307,8 +307,17 @@ echo "[11c/12] Sealed multi-rater re-validation flow (CLEAN-REDO)..."
 
 echo "  -> Full-dataset audit for the sealed experiment is ready (experiment/all_audit_full.jsonl)."
 echo "  -> Sealed protocol is the CANONICAL methodology for NEW experiments."
-if $PYTHON scripts/experiment_status.py --annotations-dir experiment/annotations \
-        --experiment-id "${EXPERIMENT_ID:-trustworthiness-validation-2025-08-redo}" \
+# Resolve the experiment id: explicit EXPERIMENT_ID wins, otherwise the latest
+# sealed experiment (the collected experiment under experiment/sealed).
+if [ -z "${EXPERIMENT_ID:-}" ]; then
+    EXPERIMENT_ID=$($PYTHON -c "
+import sys; sys.path.insert(0,'.')
+from src.experiment import find_latest_experiment_id
+print(find_latest_experiment_id() or '')
+" 2>/dev/null)
+fi
+if [ -n "$EXPERIMENT_ID" ] && $PYTHON scripts/experiment_status.py --annotations-dir experiment/annotations \
+        --experiment-id "$EXPERIMENT_ID" \
         --status-only 2>/dev/null | grep -q READY; then
     echo "  -> Sealed rater annotations are READY. Run the full reproduction end-to-end:"
     echo "      EXPERIMENT_ID=... SEAL_PASSPHRASE=... make experiment-reproduce"
@@ -329,6 +338,11 @@ else
     echo "     Until then, held-out κ is NOT fabricated — only the calibration"
     echo "     estimate from the validation report (step 11a) is shown."
 fi
+
+# Independent pilot (v4 schema): sealed under experiment/pilot_sealed with
+# rater files in experiment_pilot/. It is NOT part of this pipeline — see
+# data/pilot/README.md for its eval/seal commands and Makefile overrides
+# (SEALED_DIR / EXPR_ROOT / ANN_DIR / EXPERIMENT_ID=pilot_v4) for annotation.
 
 echo "[12/12] Starting Streamlit dashboard..."
 echo "  Open: http://localhost:8501"

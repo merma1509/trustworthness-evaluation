@@ -43,7 +43,7 @@ Branch naming convention:
 
 ```bash
 make setup          # uv sync --extra dev (installs everything from pyproject.toml + uv.lock)
-make test           # run the full pytest suite (198 tests)
+make test           # run the full pytest suite
 make lint           # if applicable
 ```
 
@@ -118,7 +118,7 @@ This project treats **evaluation reproducibility** as a first-class
 requirement. Before a change that touches scoring, results, or budgets is
 approved, it must hold:
 
-- `make test` — full suite (198 tests) passes.
+- `make test` — full suite passes.
 - `make experiment-validate-rerun` — clean re-run from immutable inputs
   regenerates every reported number (no secrets needed).
 - `make verify-artifacts` — `verify_immutable` reports **no modifications**.

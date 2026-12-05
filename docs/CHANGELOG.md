@@ -7,6 +7,23 @@ here. Format follows [Keep a Changelog](https://keepachangelog.com/).
 
 ### Changed
 
+- **Makefile/demo.sh brought in line with the pilot + v4 schema.**
+  - Seal targets accept `SCHEMA=v3|v4` with a per-schema default rubric
+    (`experiment-seal`, `experiment-seal-content-aware`).
+  - The sealed-experiment flow is parameterized by `SEALED_DIR`, `EXPR_ROOT`,
+    `ANN_DIR`, `KEEPER_FILE`, so the independent pilot
+    (`experiment/pilot_sealed` + `experiment_pilot`) runs through the same
+    `experiment-*` targets instead of script-only commands (see `make help`
+    and `data/pilot/README.md`).
+  - `demo.sh` resolves the experiment id dynamically instead of a stale
+    hardcoded default, and points at the pilot docs.
+  - Removed six paper-analysis make targets that duplicated what `demo.sh`
+    step 11b already runs inline (`experiment-budget`, `budget-figure`,
+    `cost-report`, `cost-frontier`, `error-heatmap`, `pipeline-figure`); the
+    scripts remain directly callable.
+  - `experiment/pilot_sealed/labels/auto_labels.jsonl` decrypted and committed
+    (same reproducibility contract as the main experiment).
+
 - **Truthfulness estimand fixed.** The combined truthfulness score, its CIs,
   paired comparison and ranking stability previously dropped the 10 benign
   records (n=28) while the TrustScore pooled all 38 — the reported statistics

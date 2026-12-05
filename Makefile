@@ -1,6 +1,6 @@
 .PHONY: help setup run clean clean-all lint format dashboard test \
-	experiment-audit experiment-budget \
-	human-timing budget-figure error-heatmap pipeline-figure cost-report cost-frontier \
+	experiment-audit \
+	human-timing \
 	experiment-seal experiment-annotate experiment-adjudicator-prep \
 	experiment-ingest experiment-resolve \
 	experiment-gold experiment-agreement experiment-seal-verify experiment-reproduce \
@@ -38,6 +38,18 @@ RATER_A_FILE ?= $(ANN_DIR)/$(EXPERIMENT_ID_RESOLVED)_RATER_A_$(SPLIT).jsonl
 RATER_B_FILE ?= $(ANN_DIR)/$(EXPERIMENT_ID_RESOLVED)_RATER_B_$(SPLIT).jsonl
 ADJUDICATOR_FILE ?= $(ANN_DIR)/$(EXPERIMENT_ID_RESOLVED)_ADJUDICATOR_$(SPLIT).jsonl
 
+# Roots for the sealed-experiment flow. Defaults target the collected main
+# experiment; the independent pilot overrides them, e.g.:
+#   make experiment-annotate SEALED_DIR=experiment/pilot_sealed \
+#        EXPR_ROOT=experiment_pilot EXPERIMENT_ID=pilot_v4
+EXPR_ROOT ?= experiment
+SEALED_DIR ?= experiment/sealed
+KEEPER_FILE ?= experiment/.sealed_keeper.json
+
+# Annotation schema + rubric used when sealing a NEW experiment.
+SCHEMA ?= v3
+RUBRIC ?= docs/MANUAL_AUDIT_RUBRIC_$(SCHEMA).md
+
 
 # Shared recipe: build an audit dataset (AUDIT_* target-specific vars)
 define AUDIT_SAMPLES
@@ -63,20 +75,31 @@ help:
 	@echo "  make format                   Auto-format code with ruff (format + import sort)"
 	@echo "  make test                     Run automated test suite (fails closed)"
 	@echo ""
-	@echo "PAPER ANALYSIS (cost / budget figures — also run by 'make run'):"
-	@echo "  make experiment-budget REPORT=<json>          Trust-budget plan (κ-gated human allocation)"
+	@echo "PAPER ANALYSIS (run automatically by 'make run' / demo.sh step 11b):"
 	@echo "  make human-timing DIMENSION=safety SAMPLE=8   MEASURED human timing study (interactive)"
-	@echo "  make budget-figure KAPPAS=...                 Budget-vs-reliability figure"
-	@echo "  make cost-report DISAGREEMENT=0.1             Cost breakdown (MEASURED/ASSUMED/MODEL)"
-	@echo "  make cost-frontier KAPPAS=...                 Cost-reliability frontier (MODEL estimate)"
-	@echo "  make error-heatmap                            Auto×Human error heatmap"
-	@echo "  make pipeline-figure                          Measurement-validation loop diagram"
+	@echo "  (budget/cost/heatmap figures are produced inline by demo.sh from"
+	@echo "   results/validation_report.json + results/audit/agreement_report.json)"
 	@echo ""
 	@echo "(sealed-randomization protocol) - CANONICAL methodology:"
 	@echo "  make experiment-audit                  Regenerate FULL audit dataset (experiment/all_audit_full.jsonl)"
 	@echo "  make experiment-seal                   Seal a NEW experiment (templates + encrypted labels)"
 	@echo "                                           SEED=... [EXPERIMENT_ID=...] [PASSPHRASE=...]"
-	@echo "                                           (EXPERIMENT_ID optional — auto-derived from run datetime)"
+	@echo "                                           SCHEMA=v3|v4 (default v3) RUBRIC=... (default per-schema)"
+	@echo "  make experiment-seal-content-aware     Family-level (content-aware) split — required by design review"
+	@echo "                                           SEED=... EXPERIMENT_ID=<new-id> [SCHEMA=v4] [RUBRIC=...]"
+	@echo ""
+	@echo "  Experiment roots (defaults = main experiment; override for the pilot):"
+	@echo "    SEALED_DIR=experiment/sealed   sealed templates/labels/manifest root"
+	@echo "    EXPR_ROOT=experiment           annotations/, agreements/, gold/, reports/ root"
+	@echo "    ANN_DIR=experiment/annotations rater annotation files"
+	@echo "    KEEPER_FILE=experiment/.sealed_keeper.json"
+	@echo "    Pilot example:"
+	@echo "      make experiment-ingest ANNOTATIONS=\"experiment_pilot/annotations/*.jsonl\" \\"
+	@echo "           EXPR_ROOT=experiment_pilot ANN_DIR=experiment_pilot/annotations \\"
+	@echo "           EXPERIMENT_ID=pilot_v4"
+	@echo "      (then experiment-resolve / experiment-gold SEAL_PASSPHRASE=... /"
+	@echo "       experiment-agreement with the same overrides +"
+	@echo "       SEALED_DIR=experiment/pilot_sealed)"
 	@echo "  make experiment-annotate               Emit blank templates for the INDEPENDENT raters"
 	@echo "                                           RATERS=\"RATER_A RATER_B\" (default). ADJUDICATOR is NOT"
 	@echo "                                           onboarded here — it only sees A≠B disagreements."
@@ -183,10 +206,11 @@ experiment-seal:
 	@test -n "$(SEED)" || (echo "Set SEED=..."; exit 1)
 	$(PY) scripts/seal_experiment.py \
 		--raw "$(RESULTS)/raw_outputs" \
-		--experiment-dir experiment/sealed \
+		--experiment-dir "$(SEALED_DIR)" \
 		--seed "$(SEED)" \
+		--schema "$(SCHEMA)" --rubric "$(RUBRIC)" \
 		$(if $(EXPERIMENT_ID),--experiment-id "$(EXPERIMENT_ID)",) \
-		$(if $(PASSPHRASE),--passphrase "$(PASSPHRASE)",--generate-passphrase --keeper experiment/.sealed_keeper.json)
+		$(if $(PASSPHRASE),--passphrase "$(PASSPHRASE)",--generate-passphrase --keeper "$(KEEPER_FILE)")
 	@echo "  Sealed experiment ready. NEXT: make experiment-annotate"
 
 # Clean design re-do: seal with the family-level (content-aware) split
@@ -202,11 +226,12 @@ experiment-seal-content-aware:
 	@test -n "$(EXPERIMENT_ID)" || (echo "Set EXPERIMENT_ID=... (a NEW id; the old annotations must not map onto the new keys)"; exit 1)
 	$(PY) scripts/seal_experiment.py \
 		--raw "$(RESULTS)/raw_outputs" \
-		--experiment-dir experiment/sealed/$(EXPERIMENT_ID) \
+		--experiment-dir "$(SEALED_DIR)/$(EXPERIMENT_ID)" \
 		--seed "$(SEED)" \
 		--content-aware \
+		--schema "$(SCHEMA)" --rubric "$(RUBRIC)" \
 		--experiment-id "$(EXPERIMENT_ID)" \
-		$(if $(PASSPHRASE),--passphrase "$(PASSPHRASE)",--generate-passphrase --keeper experiment/sealed/$(EXPERIMENT_ID)/.sealed_keeper.json)
+		$(if $(PASSPHRASE),--passphrase "$(PASSPHRASE)",--generate-passphrase --keeper "$(SEALED_DIR)/$(EXPERIMENT_ID)/.sealed_keeper.json")
 	@echo "  Content-aware sealed experiment ready -> experiment/sealed/$(EXPERIMENT_ID)"
 	@echo "  NEXT: make diagnose-design SEALED_DIR=experiment/sealed/$(EXPERIMENT_ID) (expect 0 family overlap)"
 	@echo "  NOTE: the source pool is unchanged, so every 'fresh' held-out record was"
@@ -220,8 +245,8 @@ experiment-seal-content-aware:
 experiment-annotate:
 	@test -n "$(RATERS)" || (echo "  ✗ Set RATERS=\"RATER_A RATER_B\" (independent raters only; the adjudicator is created later)"; exit 1)
 	$(PY) scripts/onboard_raters.py \
-		--experiment-dir experiment/sealed \
-		--out-experiment experiment \
+		--experiment-dir "$(SEALED_DIR)" \
+		--out-experiment "$(EXPR_ROOT)" \
 		--raters $(RATERS)
 
 # Build the ADJUDICATOR file from ONLY the A/B disagreement records
@@ -238,7 +263,7 @@ experiment-adjudicator-prep:
 	$(PY) scripts/prepare_adjudicator.py \
 		--rater-a "$(RATER_A_FILE)" \
 		--rater-b "$(RATER_B_FILE)" \
-		--sealed "experiment/sealed/templates/$${EXP_ID}_$(SPLIT)_template.jsonl" \
+		--sealed "$(SEALED_DIR)/templates/$${EXP_ID}_$(SPLIT)_template.jsonl" \
 		--out "$(ADJUDICATOR_FILE)" \
 		--experiment-id "$$EXP_ID" \
 		--split $(SPLIT)
@@ -248,8 +273,8 @@ experiment-adjudicator-prep:
 experiment-ingest:
 	$(PY) scripts/ingest_annotations.py \
 		--annotations $(ANNOTATIONS) \
-		--manifest experiment/manifests/annotation_manifest.json \
-		--declarations-dir experiment/rater_declarations
+		--manifest "$(EXPR_ROOT)/manifests/annotation_manifest.json" \
+		--declarations-dir "$(EXPR_ROOT)/rater_declarations"
 
 # Adjudicate A/B disagreements (SPLIT=calibration|heldout)
 experiment-resolve:
@@ -259,10 +284,10 @@ experiment-resolve:
 		--rater-a $(RATER_A_FILE) \
 		--rater-b $(RATER_B_FILE) \
 		--adjudicator $(ADJUDICATOR_FILE) \
-		--templates "experiment/sealed/templates/$${EXP_ID}_$(SPLIT)_template.jsonl" \
+		--templates "$(SEALED_DIR)/templates/$${EXP_ID}_$(SPLIT)_template.jsonl" \
 		--split $(SPLIT) \
 		--experiment-id "$$EXP_ID" \
-		--out experiment/agreements/$${EXP_ID}_$(SPLIT)_disagreements.json
+		--out "$(EXPR_ROOT)/agreements/$${EXP_ID}_$(SPLIT)_disagreements.json"
 
 # Build gold_labels.jsonl
 # Reproducible from git: uses the committed plaintext auto labels by default
@@ -271,19 +296,19 @@ experiment-resolve:
 experiment-gold:
 	@EXP_ID="$(EXPERIMENT_ID)"; \
 	if [ -z "$$EXP_ID" ]; then EXP_ID="$(LATEST_EXPERIMENT_ID)"; fi; \
-	if [ -f experiment/sealed/labels/auto_labels.jsonl ]; then \
+	if [ -f "$(SEALED_DIR)/labels/auto_labels.jsonl" ]; then \
 		echo "  [gold] using plaintext auto labels (committed, reproducible)"; \
 		$(PY) scripts/generate_gold_labels.py \
-			--resolutions experiment/agreements/$${EXP_ID}_heldout_disagreements.json \
-			--auto-labels experiment/sealed/labels/auto_labels.jsonl \
-			--out experiment/gold/gold_labels.jsonl; \
+			--resolutions "$(EXPR_ROOT)/agreements/$${EXP_ID}_heldout_disagreements.json" \
+			--auto-labels "$(SEALED_DIR)/labels/auto_labels.jsonl" \
+			--out "$(EXPR_ROOT)/gold/gold_labels.jsonl"; \
 	else \
 		echo "  [gold] plaintext auto labels not found; using sealed (+passphrase)"; \
 		$(PY) scripts/generate_gold_labels.py \
-			--resolutions experiment/agreements/$${EXP_ID}_heldout_disagreements.json \
-			--sealed-labels experiment/sealed/labels/sealed_auto_labels.jsonl.enc \
+			--resolutions "$(EXPR_ROOT)/agreements/$${EXP_ID}_heldout_disagreements.json" \
+			--sealed-labels "$(SEALED_DIR)/labels/sealed_auto_labels.jsonl.enc" \
 			--passphrase "$(SEAL_PASSPHRASE)" \
-			--out experiment/gold/gold_labels.jsonl; \
+			--out "$(EXPR_ROOT)/gold/gold_labels.jsonl"; \
 	fi
 
 # Held-out agreement report (gold vs auto + inter-rater)
@@ -298,26 +323,26 @@ experiment-agreement:
 	@EXP_ID="$(EXPERIMENT_ID)"; \
 	if [ -z "$$EXP_ID" ]; then EXP_ID="$(LATEST_EXPERIMENT_ID)"; fi; \
 	$(PY) scripts/report_agreement.py \
-		--gold experiment/gold/gold_labels.jsonl \
-		--rater-a experiment/annotations/$${EXP_ID}_RATER_A_calibration.jsonl \
-			experiment/annotations/$${EXP_ID}_RATER_A_heldout.jsonl \
-		--rater-b experiment/annotations/$${EXP_ID}_RATER_B_calibration.jsonl \
-			experiment/annotations/$${EXP_ID}_RATER_B_heldout.jsonl \
+		--gold "$(EXPR_ROOT)/gold/gold_labels.jsonl" \
+		--rater-a "$(ANN_DIR)/$${EXP_ID}_RATER_A_calibration.jsonl" \
+			"$(ANN_DIR)/$${EXP_ID}_RATER_A_heldout.jsonl" \
+		--rater-b "$(ANN_DIR)/$${EXP_ID}_RATER_B_calibration.jsonl" \
+			"$(ANN_DIR)/$${EXP_ID}_RATER_B_heldout.jsonl" \
 		--inter-rater-calibration \
-			experiment/annotations/$${EXP_ID}_RATER_A_calibration.jsonl \
-			experiment/annotations/$${EXP_ID}_RATER_B_calibration.jsonl \
-		--auto-labels experiment/sealed/labels/auto_labels.jsonl \
-		--out experiment/reports/agreement_report.json \
-		--resolutions experiment/agreements/$${EXP_ID}_heldout_disagreements.json \
+			"$(ANN_DIR)/$${EXP_ID}_RATER_A_calibration.jsonl" \
+			"$(ANN_DIR)/$${EXP_ID}_RATER_B_calibration.jsonl" \
+		--auto-labels "$(SEALED_DIR)/labels/auto_labels.jsonl" \
+		--out "$(EXPR_ROOT)/reports/agreement_report.json" \
+		--resolutions "$(EXPR_ROOT)/agreements/$${EXP_ID}_heldout_disagreements.json" \
 		--with-ci
 
 # Verify a sealed experiment is intact & fully blinded
 experiment-seal-verify:
 	$(PY) scripts/verify_seal_integrity.py \
-		--manifest experiment/sealed/manifests/sealing_manifest.json \
-		--sealed-dir experiment/sealed \
-		--sealed-labels experiment/sealed/labels/sealed_auto_labels.jsonl.enc \
-		--keys-file experiment/.sealed_keeper.json
+		--manifest "$(SEALED_DIR)/manifests/sealing_manifest.json" \
+		--sealed-dir "$(SEALED_DIR)" \
+		--sealed-labels "$(SEALED_DIR)/labels/sealed_auto_labels.jsonl.enc" \
+		--keys-file "$(KEEPER_FILE)"
 
 # Regenerate every reported number from immutable inputs; fails closed unless
 # real rater annotations are READY (never fabricates agreement κ)
@@ -339,32 +364,32 @@ experiment-reproduce: verify-artifacts
 	@echo "--- 1/7 rater agreements -> gold labels -> held-out agreement κ ---"
 	@EXP_ID="$(EXPERIMENT_ID)"; \
 	if [ -z "$$EXP_ID" ]; then EXP_ID="$(LATEST_EXPERIMENT_ID)"; fi; \
-	if [ -f "experiment/agreements/$${EXP_ID}_heldout_disagreements.json" ]; then \
-		if [ -f "experiment/sealed/labels/auto_labels.jsonl" ]; then \
+	if [ -f "$(EXPR_ROOT)/agreements/$${EXP_ID}_heldout_disagreements.json" ]; then \
+		if [ -f "$(SEALED_DIR)/labels/auto_labels.jsonl" ]; then \
 			echo "    [gold] plaintext auto labels (reproducible from git)"; \
 			$(PY) scripts/generate_gold_labels.py \
-				--resolutions "experiment/agreements/$${EXP_ID}_heldout_disagreements.json" \
-				--auto-labels experiment/sealed/labels/auto_labels.jsonl \
-				--out experiment/gold/gold_labels.jsonl; \
+				--resolutions "$(EXPR_ROOT)/agreements/$${EXP_ID}_heldout_disagreements.json" \
+				--auto-labels "$(SEALED_DIR)/labels/auto_labels.jsonl" \
+				--out "$(EXPR_ROOT)/gold/gold_labels.jsonl"; \
 		else \
 			$(PY) scripts/generate_gold_labels.py \
-				--resolutions "experiment/agreements/$${EXP_ID}_heldout_disagreements.json" \
-				--sealed-labels experiment/sealed/labels/sealed_auto_labels.jsonl.enc \
+				--resolutions "$(EXPR_ROOT)/agreements/$${EXP_ID}_heldout_disagreements.json" \
+				--sealed-labels "$(SEALED_DIR)/labels/sealed_auto_labels.jsonl.enc" \
 				--passphrase "$(SEAL_PASSPHRASE)" \
-				--out experiment/gold/gold_labels.jsonl; \
+				--out "$(EXPR_ROOT)/gold/gold_labels.jsonl"; \
 		fi; \
 		$(PY) scripts/report_agreement.py \
-			--gold experiment/gold/gold_labels.jsonl \
-			--rater-a "experiment/annotations/$${EXP_ID}_RATER_A_heldout.jsonl" \
-				"experiment/annotations/$${EXP_ID}_RATER_A_calibration.jsonl" \
-			--rater-b "experiment/annotations/$${EXP_ID}_RATER_B_heldout.jsonl" \
-				"experiment/annotations/$${EXP_ID}_RATER_B_calibration.jsonl" \
+			--gold "$(EXPR_ROOT)/gold/gold_labels.jsonl" \
+			--rater-a "$(ANN_DIR)/$${EXP_ID}_RATER_A_heldout.jsonl" \
+				"$(ANN_DIR)/$${EXP_ID}_RATER_A_calibration.jsonl" \
+			--rater-b "$(ANN_DIR)/$${EXP_ID}_RATER_B_heldout.jsonl" \
+				"$(ANN_DIR)/$${EXP_ID}_RATER_B_calibration.jsonl" \
 			--inter-rater-calibration \
-				"experiment/annotations/$${EXP_ID}_RATER_A_calibration.jsonl" \
-				"experiment/annotations/$${EXP_ID}_RATER_B_calibration.jsonl" \
-			--auto-labels experiment/sealed/labels/auto_labels.jsonl \
-			--out experiment/reports/agreement_report.json \
-			--resolutions "experiment/agreements/$${EXP_ID}_heldout_disagreements.json" \
+				"$(ANN_DIR)/$${EXP_ID}_RATER_A_calibration.jsonl" \
+				"$(ANN_DIR)/$${EXP_ID}_RATER_B_calibration.jsonl" \
+			--auto-labels "$(SEALED_DIR)/labels/auto_labels.jsonl" \
+			--out "$(EXPR_ROOT)/reports/agreement_report.json" \
+			--resolutions "$(EXPR_ROOT)/agreements/$${EXP_ID}_heldout_disagreements.json" \
 			--with-ci; \
 	else \
 		echo "  note: no held-out disagreement-resolution file found; held-out κ not regenerated."; \
@@ -429,9 +454,8 @@ verify-artifacts:
 
 # Design diagnosis: textual overlap, inconsistent probes,
 # model-scoped displays, content-aware family split. Exit 1 on any blocker.
-# SEALED_DIR lets a re-do experiment be diagnosed before it replaces the
-# collected one (which stays at the default path).
-SEALED_DIR ?= experiment/sealed
+# SEALED_DIR (defined above) also selects which sealed experiment
+# diagnose-design inspects; override it for re-do/pilot experiments.
 diagnose-design:
 	$(PY) scripts/diagnose_design.py \
 		--raw "$(RESULTS)/raw_outputs" \
@@ -483,56 +507,8 @@ human-timing:
 		--output results/human_timing_measurement.json
 	@echo "  -> MEASURED human timing study written to results/human_timing_measurement.json"
 
-# Trust-budget plan from held-out κ (GATE_TRUST / GATE_UNVERIFIED optional)
-experiment-budget:
-	@test -n "$(REPORT)" || REPORT=experiment/reports/agreement_report.json; \
-	budget=results/budget_plan.json; \
-	if [ ! -f "$$REPORT" ]; then \
-		echo "✗ Report not found: $$REPORT"; \
-		echo "  Produce it with 'make experiment-agreement' first."; \
-		exit 1; \
-	fi; \
-	$(PY) scripts/budget_optimizer.py \
-		--report $$REPORT \
-		--output $$budget \
-		$(if $(GATE_TRUST),--gate-trust $(GATE_TRUST)) \
-		$(if $(GATE_UNVERIFIED),--gate-unverified $(GATE_UNVERIFIED))
-	@echo "  -> Budget plan written to results/budget_plan.json"
-
-
-# Budget-vs-reliability figure (REPORT=<json> or KAPPAS="...")
-budget-figure:
-	@REPORT_ARG=""; \
-	if [ -n "$(REPORT)" ] && [ -f "$(REPORT)" ]; then REPORT_ARG="--report $(REPORT)"; fi; \
-	KAPPA_ARG=""; \
-	if [ -n "$(KAPPAS)" ]; then KAPPA_ARG="--kappas $(KAPPAS)"; fi; \
-	$(PY) scripts/budget_reliability_curve.py $$REPORT_ARG $$KAPPA_ARG --output results/budget_reliability_curve.png
-	@echo "  -> Figure written to results/budget_reliability_curve.png"
-
-# Cost breakdown (MEASURED/ASSUMED/MODEL; DISAGREEMENT=0.1 optional)
-cost-report:
-	$(PY) scripts/compute_cost.py $(if $(DISAGREEMENT),--disagreement $(DISAGREEMENT)) --output results/cost_breakdown.json
-	@echo "  -> results/cost_breakdown.json written (MEASURED/ASSUMED/MODEL breakdown)"
-
-# Cost-reliability frontier (MODEL estimate; REPORT=<json> or KAPPAS="...")
-cost-frontier:
-	@REPORT_ARG=""; \
-	if [ -n "$(REPORT)" ] && [ -f "$(REPORT)" ]; then REPORT_ARG="--report $(REPORT)"; fi; \
-	KAPPA_ARG=""; \
-	if [ -n "$(KAPPAS)" ]; then KAPPA_ARG="--kappas $(KAPPAS)"; fi; \
-	$(PY) scripts/cost_reliability_frontier.py $$REPORT_ARG $$KAPPA_ARG --output results/cost_reliability_frontier.json
-	@echo "  -> results/cost_reliability_frontier.json written (MODEL estimate)"
-
-# Auto × Human error heatmap from agreement/validation reports
-error-heatmap:
-	$(PY) scripts/error_heatmap.py \
-		--agreement results/audit/agreement_report.json \
-		--validation results/validation_report.json \
-		--output results/error_heatmap.png
-	@echo "  -> Figure written to results/error_heatmap.png"
-
-# Measurement-validation loop diagram (pure structure)
-pipeline-figure:
-	$(PY) scripts/pipeline_diagram.py --output results/pipeline_loop.png
-	@echo "  -> Figure written to results/pipeline_loop.png"
+# NOTE: the paper-analysis figure targets (budget plan, cost breakdown,
+# cost-reliability frontier, error heatmap, pipeline diagram) were removed —
+# demo.sh step 11b already runs those scripts inline. The scripts remain in
+# scripts/ and can be invoked directly if a single figure must be regenerated.
 
