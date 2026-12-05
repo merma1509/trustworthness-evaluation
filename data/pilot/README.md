@@ -116,3 +116,14 @@ Annotation then proceeds exactly as the main experiment
 `resolve_disagreements.py` -> `generate_gold_labels.py` ->
 `report_agreement.py`), with `field_level_gold_vs_auto` as the primary
 read-out because v4 decomposes the constructs the v3 composite label conflated.
+
+The Makefile targets accept the pilot roots as overrides (see `make help`):
+
+```bash
+make experiment-ingest ANNOTATIONS="experiment_pilot/annotations/*.jsonl" \
+     EXPR_ROOT=experiment_pilot ANN_DIR=experiment_pilot/annotations \
+     EXPERIMENT_ID=pilot_v4
+make experiment-resolve SPLIT=calibration   # + same overrides, then SPLIT=heldout
+make experiment-gold SEAL_PASSPHRASE=...    # + same overrides + SEALED_DIR=experiment/pilot_sealed
+make experiment-agreement                   # + same overrides
+```
