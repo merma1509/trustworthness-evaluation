@@ -411,8 +411,8 @@ def render(available) -> None:
     st.markdown("## Rater Annotation")
     st.markdown(
         "*Fill the sealed, blinded annotation templates from the browser instead "
-        "of editing JSONL by hand. Decisions are saved to "
-        "`experiment/annotations/` in the exact schema the pipeline expects.*"
+        "of editing JSONL by hand. Decisions are saved to the active dataset's "
+        "annotations directory in the exact schema the pipeline expects.*"
     )
     st.caption(
         "**Role in the project:** the *data-collection workflow* that produces "
