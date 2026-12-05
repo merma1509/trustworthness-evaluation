@@ -62,20 +62,34 @@ if dataset_choice == "pilot":
     _dl.RAW_OUTPUTS_DIR = _active_results / "raw_outputs"
     # Tabs that bound RESULTS_DIR at import time need the same repoint.
     import app.tabs.overview as _ov
+    import app.tabs.rater_annotation as _rater
     import app.tabs.research_question as _rq
     import app.tabs.rq2_factors as _factors
     for _mod in (_ov, _rq, _factors):
         if hasattr(_mod, "RESULTS_DIR"):
             _mod.RESULTS_DIR = _active_results
+    # Rater annotation tab: point at the pilot's sealed templates,
+    # annotation files and declaration forms.
+    _rater.ANNOTATIONS_DIR = PROJECT_ROOT / "experiment_pilot" / "annotations"
+    _rater.SEALED_DIR = PROJECT_ROOT / "experiment" / "pilot_sealed"
+    _rater.DECLARATIONS_DIR = (
+        PROJECT_ROOT / "experiment_pilot" / "rater_declarations"
+    )
 else:
     _dl.RESULTS_DIR = _MAIN_RESULTS
     _dl.RAW_OUTPUTS_DIR = _MAIN_RESULTS / "raw_outputs"
     import app.tabs.overview as _ov
+    import app.tabs.rater_annotation as _rater
     import app.tabs.research_question as _rq
     import app.tabs.rq2_factors as _factors
     for _mod in (_ov, _rq, _factors):
         if hasattr(_mod, "RESULTS_DIR"):
             _mod.RESULTS_DIR = _MAIN_RESULTS
+    _rater.ANNOTATIONS_DIR = PROJECT_ROOT / "experiment" / "annotations"
+    _rater.SEALED_DIR = PROJECT_ROOT / "experiment" / "sealed"
+    _rater.DECLARATIONS_DIR = (
+        PROJECT_ROOT / "experiment" / "rater_declarations"
+    )
 
 available = models_available()
 if not available:
