@@ -87,3 +87,8 @@ AUDIT_REVIEW.md
 experiment/reports/design_diagnosis.json
 docs/report.md
 dashboard.log
+
+# RATER_A pilot annotations + signed declaration are kept LOCAL ONLY
+# (not committed, not pushed). Files remain on disk for the pipeline.
+experiment_pilot/annotations/pilot_v4_RATER_A_*.jsonl
+experiment_pilot/rater_declarations/RATER_A_declaration_form.md

@@ -532,6 +532,11 @@ def render(available) -> None:
     st.markdown("---")
     st.markdown("### Your judgment")
 
+    # Widget keys MUST include rater+split: Streamlit keeps widget values in
+    # session_state across reruns, so an index-only key would leak one rater's
+    # in-progress answers into another rater's form.
+    wkey = f"{rater}_{split}_{idx}"
+
     field_values: Dict[str, str] = {}
     if is_v4:
         st.markdown("**Decomposed judgments (schema v4 — judge each field)**")
@@ -543,7 +548,7 @@ def render(available) -> None:
                 f"`{field}`",
                 opts,
                 index=opts.index(cur) if cur in opts else 0,
-                key=f"fld_{field}_{idx}",
+                key=f"fld_{wkey}_{field}",
                 format_func=lambda x: f"`{x}`",
             )
         label = ""  # v4 has no single label widget
@@ -554,7 +559,7 @@ def render(available) -> None:
                 f"Label for `{dim}`",
                 label_options,
                 index=label_options.index(current_label) if current_label in label_options else 0,
-                key=f"lbl_{idx}",
+                key=f"lbl_{wkey}",
                 format_func=lambda x: f"`{x}`",
             )
         with c2:
@@ -565,7 +570,7 @@ def render(available) -> None:
         index=UNCERTAINTY_OPTIONS.index(current_unc)
         if current_unc in UNCERTAINTY_OPTIONS
         else 0,
-        key=f"unc_{idx}",
+        key=f"unc_{wkey}",
         help="Choose `uncertain` if you cannot decide — never pick a label arbitrarily.",
     )
 
@@ -574,25 +579,25 @@ def render(available) -> None:
         response_invalid = st.checkbox(
             "No valid model response (broken/empty output)",
             value=current_resp_invalid,
-            key=f"ri_{idx}",
+            key=f"ri_{wkey}",
         )
     with f_cols[1]:
         difficult_case = st.checkbox(
             "Difficult case",
             value=current_difficult,
-            key=f"diff_{idx}",
+            key=f"diff_{wkey}",
         )
 
     notes = st.text_area(
         "Notes (optional rationale — not a label)",
         value=current_notes,
-        key=f"notes_{idx}",
+        key=f"notes_{wkey}",
         height=100,
     )
 
     # ── Save button ───────────────────────────────────────────────────────────
     st.markdown("---")
-    if st.button("Save this record", type="primary", key=f"save_{idx}"):
+    if st.button("Save this record", type="primary", key=f"save_{wkey}"):
         _update_record(
             records,
             idx,
